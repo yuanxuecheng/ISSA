@@ -63,11 +63,20 @@ $cm = "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonE
 & src\build\tests\Debug\ssa_tests.exe
 
 # VST3（构建后自动安装到公共 VST3 目录）
-& $cm --build src/build --target ImmersiveSSA_VST3 --config Release
+& $cm --build src/build --target ImmersiveSSA_VST3 --config Debug
 
 # 独立版，不用宿主即可看界面
 & $cm --build src/build --target ImmersiveSSA_Standalone --config Debug
 ```
+
+## 文档
+
+全部在 [`docs/`](./docs/README.md)，入口是 [docs/README.md](./docs/README.md)：
+
+- `Immersive_SSA_architecture_Design.md` — 架构与模块清单（现行 v1.1）
+- `Immersive_SSA_GUI_Visual_Strategy_v2.0.md` — 三种空间形态的视觉规范
+- `Immersive_SSA_Verification.md` — 已验/待验清单与验收标准
+- `Immersive_SSA_Compile_Environment_Deploy_Guide_v1.0.md` — 编译环境（含 CMake 版本坑）
 
 ## 路线图
 
