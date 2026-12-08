@@ -1,0 +1,234 @@
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "router/MultichannelRouter.h"
+#include "view/RoomLayout.h"
+
+extern int g_testsPassed;
+extern int g_testsFailed;
+
+#define CHECK(cond) do { \
+    if (!(cond)) { \
+        printf("    ASSERTION FAILED: %s at %s:%d\n", #cond, __FILE__, __LINE__); \
+        ++g_testsFailed; \
+    } else { \
+        ++g_testsPassed; \
+    } \
+} while(0)
+
+#define CHECK_NEAR(val, expected, tolerance) do { \
+    float _v = (val); \
+    float _e = (expected); \
+    float _t = (tolerance); \
+    if (std::abs(_v - _e) > _t) { \
+        printf("    ASSERTION FAILED: |%f - %f| > %f at %s:%d\n", _v, _e, _t, __FILE__, __LINE__); \
+        ++g_testsFailed; \
+    } else { \
+        ++g_testsPassed; \
+    } \
+} while(0)
+
+namespace {
+
+constexpr float kPi = 3.14159265358979323846f;
+
+float magnitudeOf(const ssa::Vec2& v) {
+    return std::sqrt(v.x * v.x + v.y * v.y);
+}
+
+// Angle in degrees clockwise from front, derived back from the vector.
+float angleOf(const ssa::Vec2& v) {
+    float deg = std::atan2(v.x, v.y) * 180.0f / kPi;
+    if (deg < 0.0f) deg += 360.0f;
+    return deg;
+}
+
+// Build spatial data where every channel has the same level.
+ssa::SpatialData2D uniformData(size_t count, float level) {
+    ssa::SpatialData2D data;
+    data.channelVectors.resize(count);
+    for (auto& v : data.channelVectors) {
+        v.radius = level;
+        v.spl = -60.0f + 60.0f * level;
+    }
+    return data;
+}
+
+const ssa::PlacedChannel* findChannel(const ssa::LayerPlacement& p, const std::string& id) {
+    for (const auto& c : p.perimeter)
+        if (c.id == id) return &c;
+    for (const auto& c : p.extras)
+        if (c.id == id) return &c;
+    return nullptr;
+}
+
+} // namespace
+
+void test_polygon_slot_angles() {
+    printf("  [RUN] test_polygon_slot_angles\n");
+
+    auto square = ssa::polygonSlotAngles(4);
+    CHECK(square.size() == 4);
+    CHECK_NEAR(square[0], 45.0f, 0.001f);
+    CHECK_NEAR(square[1], 135.0f, 0.001f);
+    CHECK_NEAR(square[2], 225.0f, 0.001f);
+    CHECK_NEAR(square[3], 315.0f, 0.001f);
+
+    auto hex = ssa::polygonSlotAngles(6);
+    CHECK(hex.size() == 6);
+    CHECK_NEAR(hex[0], 30.0f, 0.001f);
+    CHECK_NEAR(hex[5], 330.0f, 0.001f);
+}
+
+void test_square_room_514() {
+    printf("  [RUN] test_square_room_514\n");
+
+    auto cfg = ssa::MultichannelRouter::buildDefaultConfig514();
+    const auto& middle = cfg.layers.at("middle");
+    auto data = uniformData(middle.channels.size(), 1.0f);
+
+    auto placement = ssa::placeLayer(ssa::SpaceMode::SquareRoom, middle, data);
+
+    // 4 corners + centre apex, LFE kept out of the outline.
+    CHECK(placement.perimeter.size() == 5);
+    CHECK(placement.extras.size() == 1);
+    CHECK(placement.nominal.size() == placement.perimeter.size());
+
+    CHECK(placement.perimeter.front().id == "C");
+    CHECK_NEAR(angleOf(placement.perimeter.front().pos), 0.0f, 0.5f);
+
+    // Every vertex sits on the same circle when all levels match, i.e. the
+    // roof apex rises exactly as far as the corner channels.
+    for (const auto& ch : placement.perimeter)
+        CHECK_NEAR(magnitudeOf(ch.pos), 1.0f, 0.001f);
+
+    auto* l = findChannel(placement, "L");
+    auto* r = findChannel(placement, "R");
+    auto* ls = findChannel(placement, "Ls");
+    auto* rs = findChannel(placement, "Rs");
+    CHECK(l && r && ls && rs);
+    if (l && r && ls && rs) {
+        CHECK_NEAR(angleOf(r->pos), 45.0f, 0.5f);
+        CHECK_NEAR(angleOf(rs->pos), 135.0f, 0.5f);
+        CHECK_NEAR(angleOf(ls->pos), 225.0f, 0.5f);
+        CHECK_NEAR(angleOf(l->pos), 315.0f, 0.5f);
+        CHECK(r->pos.x > 0.0f && r->pos.y > 0.0f);   // front right
+        CHECK(ls->pos.x < 0.0f && ls->pos.y < 0.0f); // rear left
+    }
+}
+
+void test_polygon_room_714() {
+    printf("  [RUN] test_polygon_room_714\n");
+
+    auto cfg = ssa::MultichannelRouter::buildDefaultConfig714();
+    const auto& middle = cfg.layers.at("middle");
+    CHECK(ssa::perimeterChannelCount(middle) == 6);
+
+    auto data = uniformData(middle.channels.size(), 1.0f);
+    auto placement = ssa::placeLayer(ssa::SpaceMode::PolygonRoom, middle, data);
+
+    CHECK(placement.perimeter.size() == 7); // hexagon + roof apex
+    CHECK(placement.perimeter.front().id == "C");
+
+    const char* expectedOrder[] = {"C", "R", "Rss", "Rsr", "Lsr", "Lss", "L"};
+    for (int i = 0; i < 7; ++i)
+        CHECK(placement.perimeter[i].id == expectedOrder[i]);
+
+    for (const auto& ch : placement.perimeter)
+        CHECK_NEAR(magnitudeOf(ch.pos), 1.0f, 0.001f);
+}
+
+void test_polar_uses_true_azimuth() {
+    printf("  [RUN] test_polar_uses_true_azimuth\n");
+
+    auto cfg = ssa::MultichannelRouter::buildDefaultConfig514();
+    const auto& middle = cfg.layers.at("middle");
+    auto data = uniformData(middle.channels.size(), 1.0f);
+
+    auto placement = ssa::placeLayer(ssa::SpaceMode::PolarRings, middle, data);
+    CHECK(placement.perimeter.size() == 5);
+
+    auto* ls = findChannel(placement, "Ls");
+    CHECK(ls != nullptr);
+    if (ls != nullptr) {
+        // ITU azimuth -110 deg -> 250 deg clockwise from front, rear left.
+        CHECK_NEAR(angleOf(ls->pos), 250.0f, 0.5f);
+        CHECK(ls->pos.x < 0.0f);
+        CHECK(ls->pos.y < 0.0f);
+    }
+
+    // Polar mode keeps the real L/R azimuth instead of the 45 deg square slot.
+    auto* r = findChannel(placement, "R");
+    CHECK(r != nullptr);
+    if (r != nullptr)
+        CHECK_NEAR(angleOf(r->pos), 30.0f, 0.5f);
+}
+
+void test_level_and_inset_scaling() {
+    printf("  [RUN] test_level_and_inset_scaling\n");
+
+    auto cfg = ssa::MultichannelRouter::buildDefaultConfig514();
+    const auto& middle = cfg.layers.at("middle");
+    const auto& top = cfg.layers.at("top");
+
+    auto half = uniformData(middle.channels.size(), 0.5f);
+    auto p = ssa::placeLayer(ssa::SpaceMode::SquareRoom, middle, half);
+    for (const auto& ch : p.perimeter)
+        CHECK_NEAR(magnitudeOf(ch.pos), 0.5f, 0.001f);
+
+    // The top layer is nested inside the room at 58 % of full scale.
+    auto full = uniformData(top.channels.size(), 1.0f);
+    auto pt = ssa::placeLayer(ssa::SpaceMode::SquareRoom, top, full, 0.58f);
+    CHECK(pt.perimeter.size() == 4);
+    for (const auto& ch : pt.perimeter)
+        CHECK_NEAR(magnitudeOf(ch.pos), 0.58f, 0.001f);
+    for (const auto& n : pt.nominal)
+        CHECK_NEAR(magnitudeOf(n), 0.58f, 0.001f);
+}
+
+void test_51_has_no_top_layer() {
+    printf("  [RUN] test_51_has_no_top_layer\n");
+
+    auto cfg = ssa::MultichannelRouter::buildDefaultConfig51();
+    CHECK(cfg.layers.find("top") == cfg.layers.end());
+
+    ssa::LayerConfig emptyTop;
+    auto data = uniformData(0, 0.0f);
+    auto placement = ssa::placeLayer(ssa::SpaceMode::PolygonRoom, emptyTop, data);
+    CHECK(placement.perimeter.empty());
+    CHECK(placement.extras.empty());
+
+    const auto& middle = cfg.layers.at("middle");
+    auto midData = uniformData(middle.channels.size(), 1.0f);
+    auto midPlacement = ssa::placeLayer(ssa::SpaceMode::PolygonRoom, middle, midData);
+    CHECK(midPlacement.perimeter.size() == 5); // square + apex
+
+    // LFE is a marker only and never joins the outline.
+    CHECK(midPlacement.extras.size() == 1);
+    CHECK(midPlacement.extras.front().id == "LFE");
+}
+
+void test_silence_collapses_outline() {
+    printf("  [RUN] test_silence_collapses_outline\n");
+
+    auto cfg = ssa::MultichannelRouter::buildDefaultConfig714();
+    const auto& middle = cfg.layers.at("middle");
+    auto data = uniformData(middle.channels.size(), 0.0f);
+
+    auto placement = ssa::placeLayer(ssa::SpaceMode::PolygonRoom, middle, data);
+    for (const auto& ch : placement.perimeter)
+        CHECK_NEAR(magnitudeOf(ch.pos), 0.0f, 0.0001f);
+}
+
+void run_layout_tests() {
+    printf("\n[Room Layout Tests]\n");
+    test_polygon_slot_angles();
+    test_square_room_514();
+    test_polygon_room_714();
+    test_polar_uses_true_azimuth();
+    test_level_and_inset_scaling();
+    test_51_has_no_top_layer();
+    test_silence_collapses_outline();
+}

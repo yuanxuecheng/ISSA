@@ -1,0 +1,26 @@
+# ---- Build output ----
+build/
+out/
+Binaries/
+JuceLibraryCode/
+
+# ---- Visual Studio ----
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.VC.opendb
+
+# ---- Third-party dependencies ----
+# JUCE is cloned separately, see README.
+third_party/JUCE/
+
+# ---- Large field-test material ----
+# Reaper project files are kept, the audio media is not.
+FieldTest/Media/
+FieldTest/Backups/
+
+# ---- OS / editor noise ----
+Thumbs.db
+.DS_Store
+*.log

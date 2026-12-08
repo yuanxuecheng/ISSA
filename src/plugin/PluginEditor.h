@@ -1,0 +1,69 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "PluginProcessor.h"
+#include "view/RoomLayout.h"
+
+#include <vector>
+
+namespace ssa {
+
+// Plan-view analyser UI.
+//
+// A single space is shown at a time and both speaker layers live in that same
+// space, drawn in different colours: middle layer (bed) in cyan, top layer
+// (height) in amber. Three presentation spaces can be switched between:
+//
+//   1. SquareRoom   - rectangular room, corner speakers, RTW 5.1.4 style house
+//   2. PolarRings   - circular polar space with reference rings
+//   3. PolygonRoom  - regular polygon room that follows the channel count
+class PluginEditor : public juce::AudioProcessorEditor,
+                     private juce::Timer
+{
+public:
+    explicit PluginEditor(PluginProcessor&);
+    ~PluginEditor() override;
+
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void timerCallback() override;
+    bool keyPressed(const juce::KeyPress&) override;
+
+private:
+    PluginProcessor& m_processor;
+
+    SpaceMode m_spaceMode = SpaceMode::SquareRoom;
+    juce::TextButton m_modeButtons[3];
+
+    // Per-channel display smoothing: fast attack, slow release, so the outline
+    // reads like a meter instead of a flickering oscilloscope.
+    struct SmoothedLayer {
+        std::vector<float> level;
+    };
+    SmoothedLayer m_middleSmoothing;
+    SmoothedLayer m_topSmoothing;
+
+    void updateSmoothing();
+    static void applySmoothing(SpatialData2D& data, const SmoothedLayer& state);
+
+    void setSpaceMode(SpaceMode mode);
+    void syncModeButtons();
+
+    void drawHeader(juce::Graphics&, juce::Rectangle<int> bounds);
+    void drawReadouts(juce::Graphics&, juce::Rectangle<int> bounds);
+    void drawSquareRoom(juce::Graphics&, juce::Rectangle<int> bounds);
+    void drawPolarRings(juce::Graphics&, juce::Rectangle<int> bounds);
+    void drawPolygonRoom(juce::Graphics&, juce::Rectangle<int> bounds);
+    void drawLayer(juce::Graphics&, juce::Point<float> centre, float scale,
+                   const LayerPlacement&, juce::Colour, bool showLabels);
+
+    static juce::Point<float> toScreen(Vec2 v, juce::Point<float> centre, float scale)
+    {
+        return { centre.x + v.x * scale, centre.y - v.y * scale };
+    }
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginEditor)
+};
+
+} // namespace ssa

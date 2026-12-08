@@ -1,0 +1,447 @@
+#include "PluginEditor.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace ssa {
+namespace {
+
+const juce::Colour kBackground(0xFF090A10);
+const juce::Colour kPanel(0xFF101320);
+const juce::Colour kGrid(0xFF1C2232);
+const juce::Colour kText(0xFFBEC6D4);
+const juce::Colour kTextDim(0xFF6B7688);
+const juce::Colour kMiddle(0xFF2ED3C6);
+const juce::Colour kTop(0xFFF2994A);
+const juce::Colour kAccent(0xFF3A4356);
+
+constexpr float kPi = 3.14159265358979323846f;
+
+juce::String dbText(float db) {
+    if (db <= -100.0f) return "-inf";
+    return juce::String(db, 1);
+}
+
+juce::String channelLabel(const PlacedChannel& ch) {
+    return juce::String(ch.id) + "  " + dbText(ch.spl);
+}
+
+} // namespace
+
+PluginEditor::PluginEditor(PluginProcessor& p)
+    : AudioProcessorEditor(&p), m_processor(p)
+{
+    setSize(980, 700);
+    setResizable(true, true);
+    setResizeLimits(760, 560, 1920, 1200);
+
+    const char* names[3] = { "方角房", "极坐标", "多边形" };
+    for (int i = 0; i < 3; ++i) {
+        auto& b = m_modeButtons[i];
+        b.setButtonText(juce::String(names[i]));
+        b.setClickingTogglesState(true);
+        b.setRadioGroupId(7001);
+        b.setColour(juce::TextButton::buttonColourId, kPanel);
+        b.setColour(juce::TextButton::buttonOnColourId, kMiddle.withAlpha(0.22f));
+        b.setColour(juce::TextButton::textColourOffId, kTextDim);
+        b.setColour(juce::TextButton::textColourOnId, kMiddle);
+        b.onClick = [this, i] { setSpaceMode(static_cast<SpaceMode>(i)); };
+        addAndMakeVisible(b);
+    }
+    syncModeButtons();
+
+    startTimerHz(30);
+}
+
+PluginEditor::~PluginEditor() = default;
+
+void PluginEditor::timerCallback()
+{
+    updateSmoothing();
+    repaint();
+}
+
+bool PluginEditor::keyPressed(const juce::KeyPress& key)
+{
+    const auto c = key.getTextCharacter();
+    if (c >= '1' && c <= '3') {
+        setSpaceMode(static_cast<SpaceMode>(c - '1'));
+        return true;
+    }
+    return false;
+}
+
+void PluginEditor::setSpaceMode(SpaceMode mode)
+{
+    m_spaceMode = mode;
+    syncModeButtons();
+    repaint();
+}
+
+void PluginEditor::syncModeButtons()
+{
+    for (int i = 0; i < 3; ++i)
+        m_modeButtons[i].setToggleState(static_cast<int>(m_spaceMode) == i, juce::dontSendNotification);
+}
+
+void PluginEditor::updateSmoothing()
+{
+    auto step = [](const SpatialData2D& raw, SmoothedLayer& state) {
+        if (state.level.size() != raw.channelVectors.size())
+            state.level.assign(raw.channelVectors.size(), 0.0f);
+
+        for (size_t i = 0; i < state.level.size(); ++i) {
+            const float target = juce::jlimit(0.0f, 1.0f, raw.channelVectors[i].radius);
+            const float coeff = (target > state.level[i]) ? 0.55f : 0.10f;
+            state.level[i] += (target - state.level[i]) * coeff;
+        }
+    };
+
+    step(m_processor.getMiddleData(), m_middleSmoothing);
+    step(m_processor.getTopData(), m_topSmoothing);
+}
+
+void PluginEditor::applySmoothing(SpatialData2D& data, const SmoothedLayer& state)
+{
+    if (state.level.size() != data.channelVectors.size()) return;
+    for (size_t i = 0; i < state.level.size(); ++i)
+        data.channelVectors[i].radius = state.level[i];
+}
+
+void PluginEditor::resized()
+{
+    auto header = getLocalBounds().removeFromTop(44).reduced(12, 6);
+    const int buttonWidth = 78;
+    const int buttonHeight = 24;
+    header.removeFromRight(8);
+    for (int i = 2; i >= 0; --i) {
+        m_modeButtons[i].setBounds(header.removeFromRight(buttonWidth).withHeight(buttonHeight));
+        header.removeFromRight(6);
+    }
+}
+
+// ============================================================================
+// Header / footer chrome
+// ============================================================================
+void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
+{
+    auto area = bounds.reduced(14, 0);
+
+    g.setColour(kText);
+    g.setFont(juce::FontOptions(15.0f, juce::Font::bold));
+    auto titleArea = area.removeFromLeft(140);
+    g.drawText("IMMERSIVE SSA", titleArea, juce::Justification::centredLeft, false);
+
+    const auto& cfg = m_processor.getChannelConfig();
+    g.setColour(kTextDim);
+    g.setFont(juce::FontOptions(11.0f));
+    juce::String info = cfg.format + "   ·   " + cfg.channelWeighting;
+    g.drawText(info, area.removeFromLeft(320), juce::Justification::centredLeft, false);
+}
+
+void PluginEditor::drawReadouts(juce::Graphics& g, juce::Rectangle<int> bounds)
+{
+    auto area = bounds.reduced(16, 6);
+
+    const auto& middle = m_processor.getMiddleData();
+    const auto& top = m_processor.getTopData();
+
+    g.setFont(juce::FontOptions(11.0f));
+
+    auto legend = area.removeFromLeft(150);
+    g.setColour(kMiddle);
+    g.fillEllipse(static_cast<float>(legend.getX()), static_cast<float>(legend.getCentreY()) - 3.0f, 6.0f, 6.0f);
+    g.setColour(kText);
+    g.drawText("中层 Bed", legend.withTrimmedLeft(12), juce::Justification::centredLeft, false);
+
+    auto legend2 = area.removeFromLeft(150);
+    g.setColour(kTop);
+    g.fillEllipse(static_cast<float>(legend2.getX()), static_cast<float>(legend2.getCentreY()) - 3.0f, 6.0f, 6.0f);
+    g.setColour(kText);
+    g.drawText("上层 Height", legend2.withTrimmedLeft(12), juce::Justification::centredLeft, false);
+
+    g.setColour(kTextDim);
+    juce::String readout;
+    readout << "中层 SPL " << dbText(middle.totalSPL) << " dB";
+    readout << "    上层 SPL " << dbText(top.totalSPL) << " dB";
+    readout << "    DMI " << juce::String(middle.dmi.x, 2) << ", " << juce::String(middle.dmi.y, 2);
+    readout << "    PSI " << juce::String(middle.psi.position, 2) << " / w " << juce::String(middle.psi.width, 2);
+    g.drawText(readout, area, juce::Justification::centredLeft, false);
+
+    auto hint = bounds.reduced(16, 6).removeFromRight(150);
+    g.setColour(kTextDim.withAlpha(0.7f));
+    g.drawText("1 / 2 / 3 切换空间", hint, juce::Justification::centredRight, false);
+}
+
+// ============================================================================
+// Main paint
+// ============================================================================
+void PluginEditor::paint(juce::Graphics& g)
+{
+    g.fillAll(kBackground);
+
+    auto area = getLocalBounds();
+    drawHeader(g, area.removeFromTop(44));
+
+    auto footer = area.removeFromBottom(56);
+    auto canvas = area.reduced(12);
+
+    g.setColour(kPanel);
+    g.fillRoundedRectangle(canvas.toFloat(), 10.0f);
+    g.setColour(kGrid);
+    g.drawRoundedRectangle(canvas.toFloat(), 10.0f, 1.0f);
+
+    switch (m_spaceMode) {
+        case SpaceMode::SquareRoom:  drawSquareRoom(g, canvas); break;
+        case SpaceMode::PolarRings:  drawPolarRings(g, canvas); break;
+        case SpaceMode::PolygonRoom: drawPolygonRoom(g, canvas); break;
+    }
+
+    drawReadouts(g, footer);
+}
+
+// ============================================================================
+// Layer drawing (both layers share one space, distinguished by colour)
+// ============================================================================
+void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float scale,
+                             const LayerPlacement& placement, juce::Colour colour,
+                             bool showLabels)
+{
+    if (placement.perimeter.empty()) return;
+
+    const auto& pts = placement.perimeter;
+    const size_t n = pts.size();
+
+    // Full-scale reference outline: shows where every channel would sit at
+    // 0 dBFS, so the live outline can be read as a deviation from it.
+    const float dashes[] = { 3.0f, 4.0f };
+    g.setColour(colour.withAlpha(0.16f));
+    for (size_t i = 0; i < n; ++i) {
+        const auto a = toScreen(placement.nominal[i], centre, scale);
+        const auto b = toScreen(placement.nominal[(i + 1) % n], centre, scale);
+        g.drawDashedLine(juce::Line<float>(a, b), dashes, 2, 1.0f);
+    }
+
+    // Live outline driven by the per-channel level.
+    juce::Path path;
+    path.startNewSubPath(toScreen(pts[0].pos, centre, scale));
+    for (size_t i = 1; i < n; ++i)
+        path.lineTo(toScreen(pts[i].pos, centre, scale));
+    path.closeSubPath();
+
+    g.setColour(colour.withAlpha(0.10f));
+    g.fillPath(path);
+    g.setColour(colour);
+    g.strokePath(path, juce::PathStrokeType(2.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+
+    // Node markers + labels.
+    g.setFont(juce::FontOptions(10.5f));
+    for (size_t i = 0; i < n; ++i) {
+        const auto& ch = pts[i];
+        const auto p = toScreen(ch.pos, centre, scale);
+        const float dotSize = 4.0f + ch.level * 5.0f;
+
+        g.setColour(colour.withAlpha(0.55f + 0.45f * ch.level));
+        g.fillEllipse(p.x - dotSize * 0.5f, p.y - dotSize * 0.5f, dotSize, dotSize);
+
+        if (!showLabels) continue;
+
+        // Push the label outward from the centre so it never covers the outline.
+        juce::Point<float> dir = p - centre;
+        const float len = std::max(1.0f, dir.getDistanceFromOrigin());
+        dir *= (14.0f / len);
+
+        auto labelArea = juce::Rectangle<float>(p.x + dir.x - 36.0f, p.y + dir.y - 8.0f, 72.0f, 15.0f);
+        g.setColour(kText.withAlpha(0.85f));
+        g.drawText(channelLabel(ch), labelArea, juce::Justification::centred, false);
+    }
+
+    // LFE is a marker only.
+    for (const auto& lfe : placement.extras) {
+        const auto p = toScreen(lfe.pos, centre, scale);
+        g.setColour(colour.withAlpha(0.55f));
+        g.drawRect(juce::Rectangle<float>(p.x - 4.0f, p.y - 4.0f, 8.0f, 8.0f), 1.2f);
+        if (showLabels) {
+            g.setColour(kTextDim);
+            g.drawText(juce::String(lfe.id), juce::Rectangle<float>(p.x - 20.0f, p.y + 6.0f, 40.0f, 12.0f),
+                       juce::Justification::centred, false);
+        }
+    }
+}
+
+// ============================================================================
+// 1. Square room - RTW 5.1.4 style corner layout
+// ============================================================================
+void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds)
+{
+    auto inner = bounds.reduced(28);
+    const auto centre = inner.getCentre().toFloat();
+    const float scale = static_cast<float>(std::min(inner.getWidth(), inner.getHeight())) * 0.60f;
+    const float half = 0.70710678f * scale; // room wall half-width at full scale
+
+    // Room floor + walls.
+    const juce::Rectangle<float> room(centre.x - half, centre.y - half, half * 2.0f, half * 2.0f);
+    g.setColour(kGrid.withAlpha(0.30f));
+    g.fillRect(room);
+    g.setColour(kAccent);
+    g.drawRect(room, 1.6f);
+
+    // Quarter grid inside the room.
+    g.setColour(kGrid.withAlpha(0.75f));
+    for (int i = 1; i < 4; ++i) {
+        const float t = room.getWidth() * static_cast<float>(i) / 4.0f;
+        g.drawLine(room.getX() + t, room.getY(), room.getX() + t, room.getBottom(), 0.7f);
+        g.drawLine(room.getX(), room.getY() + t, room.getRight(), room.getY() + t, 0.7f);
+    }
+
+    // Front wall marker.
+    g.setColour(kMiddle.withAlpha(0.25f));
+    g.drawLine(room.getX(), room.getY(), room.getRight(), room.getY(), 2.5f);
+    g.setColour(kTextDim);
+    g.setFont(juce::FontOptions(9.5f));
+    g.drawText("FRONT", juce::Rectangle<float>(centre.x - 30.0f, room.getY() - 16.0f, 60.0f, 12.0f),
+               juce::Justification::centred, false);
+
+    const auto& cfg = m_processor.getChannelConfig();
+    SpatialData2D middle = m_processor.getMiddleData();
+    SpatialData2D top = m_processor.getTopData();
+    applySmoothing(middle, m_middleSmoothing);
+    applySmoothing(top, m_topSmoothing);
+
+    if (auto it = cfg.layers.find("top"); it != cfg.layers.end())
+        drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, top, 0.58f), kTop, true);
+
+    if (auto it = cfg.layers.find("middle"); it != cfg.layers.end())
+        drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, middle, 1.0f), kMiddle, true);
+
+    // DMI cross and PSI marker, in the same room coordinates.
+    const auto dmiPos = juce::Point<float>(centre.x + middle.dmi.x * half, centre.y - middle.dmi.y * half);
+    g.setColour(juce::Colours::white.withAlpha(0.9f));
+    g.drawLine(dmiPos.x - 7.0f, dmiPos.y, dmiPos.x + 7.0f, dmiPos.y, 1.6f);
+    g.drawLine(dmiPos.x, dmiPos.y - 7.0f, dmiPos.x, dmiPos.y + 7.0f, 1.6f);
+
+    // PSI sits on the line between the front pair, mirroring where it is heard.
+    const auto psiPos = juce::Point<float>(centre.x + middle.psi.position * 0.50f * half, centre.y - 0.50f * half);
+    g.setColour(juce::Colour(0xFFE8D24A).withAlpha(0.9f));
+    g.fillEllipse(psiPos.x - 4.0f, psiPos.y - 4.0f, 8.0f, 8.0f);
+}
+
+// ============================================================================
+// 2. Polar space with reference rings
+// ============================================================================
+void PluginEditor::drawPolarRings(juce::Graphics& g, juce::Rectangle<int> bounds)
+{
+    auto inner = bounds.reduced(28);
+    const auto centre = inner.getCentre().toFloat();
+    const float radius = static_cast<float>(std::min(inner.getWidth(), inner.getHeight())) * 0.42f;
+
+    // Reference rings: radius maps linearly from -60 dBFS to 0 dBFS, so each
+    // ring is a constant level contour the eye can measure against.
+    g.setFont(juce::FontOptions(9.5f));
+    for (int i = 1; i <= 4; ++i) {
+        const float t = static_cast<float>(i) / 4.0f;
+        const float r = radius * t;
+        g.setColour(kGrid.withAlpha(i == 4 ? 0.95f : 0.55f));
+        g.drawEllipse(centre.x - r, centre.y - r, r * 2.0f, r * 2.0f, i == 4 ? 1.2f : 0.8f);
+
+        const juce::String label = juce::String(-60 + 15 * i) + " dB";
+        g.setColour(kTextDim.withAlpha(0.65f));
+        g.drawText(label, juce::Rectangle<float>(centre.x + 4.0f, centre.y - r - 12.0f, 60.0f, 11.0f),
+                   juce::Justification::topLeft, false);
+    }
+
+    // Spokes every 30 degrees.
+    g.setColour(kGrid.withAlpha(0.45f));
+    for (int deg = 0; deg < 360; deg += 30) {
+        const float rad = static_cast<float>(deg) * kPi / 180.0f;
+        g.drawLine(centre.x, centre.y,
+                   centre.x + std::sin(rad) * radius, centre.y - std::cos(rad) * radius, 0.7f);
+    }
+
+    // Cardinal direction labels.
+    g.setColour(kTextDim);
+    const char* cardinals[4] = { "前 0°", "右 90°", "后 180°", "左 270°" };
+    for (int i = 0; i < 4; ++i) {
+        const float rad = static_cast<float>(i * 90) * kPi / 180.0f;
+        const auto p = juce::Point<float>(centre.x + std::sin(rad) * (radius + 16.0f),
+                                          centre.y - std::cos(rad) * (radius + 16.0f));
+        g.drawText(juce::String(cardinals[i]), juce::Rectangle<float>(p.x - 30.0f, p.y - 7.0f, 60.0f, 14.0f),
+                   juce::Justification::centred, false);
+    }
+
+    const auto& cfg = m_processor.getChannelConfig();
+    SpatialData2D middle = m_processor.getMiddleData();
+    SpatialData2D top = m_processor.getTopData();
+    applySmoothing(middle, m_middleSmoothing);
+    applySmoothing(top, m_topSmoothing);
+
+    if (auto it = cfg.layers.find("top"); it != cfg.layers.end())
+        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolarRings, it->second, top, 1.0f), kTop, true);
+
+    if (auto it = cfg.layers.find("middle"); it != cfg.layers.end())
+        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolarRings, it->second, middle, 1.0f), kMiddle, true);
+
+    g.setColour(kGrid);
+    g.fillEllipse(centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
+}
+
+// ============================================================================
+// 3. Polygon room that follows the channel count
+// ============================================================================
+void PluginEditor::drawPolygonRoom(juce::Graphics& g, juce::Rectangle<int> bounds)
+{
+    auto inner = bounds.reduced(28);
+    const auto centre = inner.getCentre().toFloat();
+    const float radius = static_cast<float>(std::min(inner.getWidth(), inner.getHeight())) * 0.42f;
+
+    const auto& cfg = m_processor.getChannelConfig();
+    const LayerConfig* middleLayer = nullptr;
+    const LayerConfig* topLayer = nullptr;
+    if (auto it = cfg.layers.find("middle"); it != cfg.layers.end()) middleLayer = &it->second;
+    if (auto it = cfg.layers.find("top"); it != cfg.layers.end()) topLayer = &it->second;
+
+    // Reference room: the ideal polygon for this channel count, with the roof
+    // apex on the front axis.
+    if (middleLayer != nullptr) {
+        const int sides = std::max(3, perimeterChannelCount(*middleLayer));
+        const auto slots = polygonSlotAngles(sides);
+        const float dashes[] = { 4.0f, 5.0f };
+
+        std::vector<juce::Point<float>> ref;
+        ref.reserve(slots.size() + 1);
+        ref.push_back({ centre.x, centre.y - radius }); // roof apex
+        for (float s : slots) {
+            const float rad = s * kPi / 180.0f;
+            ref.push_back({ centre.x + std::sin(rad) * radius, centre.y - std::cos(rad) * radius });
+        }
+
+        g.setColour(kGrid.withAlpha(0.85f));
+        for (size_t i = 0; i < ref.size(); ++i) {
+            const auto& a = ref[i];
+            const auto& b = ref[(i + 1) % ref.size()];
+            g.drawDashedLine(juce::Line<float>(a, b), dashes, 2, 0.8f);
+        }
+
+        g.setColour(kTextDim);
+        g.setFont(juce::FontOptions(9.5f));
+        const juce::String label = juce::String(sides) + " 边 + 屋顶   (" + cfg.format + ")";
+        g.drawText(label, juce::Rectangle<float>(centre.x - 90.0f, centre.y + radius + 6.0f, 180.0f, 14.0f),
+                   juce::Justification::centred, false);
+    }
+
+    SpatialData2D middle = m_processor.getMiddleData();
+    SpatialData2D top = m_processor.getTopData();
+    applySmoothing(middle, m_middleSmoothing);
+    applySmoothing(top, m_topSmoothing);
+
+    if (topLayer != nullptr)
+        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolygonRoom, *topLayer, top, 1.0f), kTop, true);
+
+    if (middleLayer != nullptr)
+        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolygonRoom, *middleLayer, middle, 1.0f), kMiddle, true);
+
+    g.setColour(kGrid);
+    g.fillEllipse(centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
+}
+
+} // namespace ssa
