@@ -238,17 +238,68 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
         g.drawDashedLine(juce::Line<float>(a, b), dashes, 2, 1.0f);
     }
 
-    // Live outline driven by the per-channel level.
-    juce::Path path;
-    path.startNewSubPath(toScreen(pts[0].pos, centre, scale));
-    for (size_t i = 1; i < n; ++i)
-        path.lineTo(toScreen(pts[i].pos, centre, scale));
-    path.closeSubPath();
+    // Live outline. The centre channel is deliberately kept out of the closed
+    // room: the L-R edge closes the top by itself, and C is drawn as a roof
+    // apex sitting on it (a downward notch when it has no level).
+    size_t centreIdx = n;
+    for (size_t i = 0; i < n; ++i) {
+        if (pts[i].id == "C") { centreIdx = i; break; }
+    }
 
-    g.setColour(colour.withAlpha(0.10f));
-    g.fillPath(path);
-    g.setColour(colour);
-    g.strokePath(path, juce::PathStrokeType(2.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+    std::vector<size_t> ring;
+    ring.reserve(n);
+    for (size_t i = 0; i < n; ++i)
+        if (i != centreIdx) ring.push_back(i);
+
+    // Each edge bows outwards for a positive correlation and inwards for a
+    // negative one, so the warp of the outline reads as the phase relationship
+    // between the two speakers that meet at that corner.
+    auto bowControl = [&](size_t a, size_t b, float corr) {
+        const auto pa = toScreen(pts[a].pos, centre, scale);
+        const auto pb = toScreen(pts[b].pos, centre, scale);
+        const juce::Point<float> mid = (pa + pb) * 0.5f;
+        juce::Point<float> dir = pb - pa;
+        const float len = dir.getDistanceFromOrigin();
+        if (len < 1.0f || std::abs(corr) < 0.02f) return mid;
+
+        juce::Point<float> normal(dir.y / len, -dir.x / len);
+        if ((mid - centre).getDotProduct(normal) < 0.0f) normal = -normal;
+        return mid + normal * (corr * 0.22f * len);
+    };
+
+    if (ring.size() >= 3) {
+        juce::Path path;
+        path.startNewSubPath(toScreen(pts[ring[0]].pos, centre, scale));
+        for (size_t k = 1; k <= ring.size(); ++k) {
+            const size_t a = ring[k - 1];
+            const size_t b = ring[k % ring.size()];
+            const float corr = (a < placement.edgeCorrelation.size())
+                                   ? placement.edgeCorrelation[a]
+                                   : 0.0f;
+            const auto ctrl = bowControl(a, b, corr);
+            const auto pb = toScreen(pts[b].pos, centre, scale);
+            path.quadraticTo(ctrl.x, ctrl.y, pb.x, pb.y);
+        }
+        g.setColour(colour);
+        g.strokePath(path, juce::PathStrokeType(2.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+    }
+
+    // Roof apex: same weight and colour as the ring edges, so L-C, C-R and the
+    // L-R chord read as one continuous closed top.
+    if (centreIdx < n) {
+        int li = -1;
+        int ri = -1;
+        for (size_t i = 0; i < n; ++i) {
+            if (pts[i].id == "L") li = static_cast<int>(i);
+            else if (pts[i].id == "R") ri = static_cast<int>(i);
+        }
+        if (li >= 0 && ri >= 0) {
+            const auto pc = toScreen(pts[centreIdx].pos, centre, scale);
+            g.setColour(colour);
+            g.drawLine(juce::Line<float>(toScreen(pts[static_cast<size_t>(li)].pos, centre, scale), pc), 2.0f);
+            g.drawLine(juce::Line<float>(pc, toScreen(pts[static_cast<size_t>(ri)].pos, centre, scale)), 2.0f);
+        }
+    }
 
     if (showRays) {
         // Sight lines from the listening position to every bed speaker, plus the

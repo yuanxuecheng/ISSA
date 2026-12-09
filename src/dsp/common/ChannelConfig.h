@@ -18,6 +18,10 @@ struct LayerConfig {
     std::string name;
     std::vector<ChannelInfo> channels;
     std::vector<std::pair<std::string, std::string>> phantomPairs;
+    // Pairs of physically adjacent channels around the ring, used only to drive
+    // the correlation bowing of each polygon edge. Kept separate from
+    // phantomPairs so the PSI average stays a front-stage measure.
+    std::vector<std::pair<std::string, std::string>> adjacentPairs;
 };
 
 struct ChannelConfig {

@@ -4,6 +4,28 @@
 #include <cstdint>
 
 namespace ssa {
+namespace {
+
+// Correlation is needed for every polygon edge, but phantomPairs alone only
+// covers the pairs the PSI indicator averages over. Merge the two lists,
+// keeping the first occurrence of each pair id.
+std::vector<std::pair<std::string, std::string>> correlationPairs(const LayerConfig& cfg) {
+    std::vector<std::pair<std::string, std::string>> pairs = cfg.phantomPairs;
+    for (const auto& p : cfg.adjacentPairs) {
+        const std::string key = p.first + "-" + p.second;
+        bool seen = false;
+        for (const auto& existing : pairs) {
+            if (existing.first + "-" + existing.second == key) {
+                seen = true;
+                break;
+            }
+        }
+        if (!seen) pairs.push_back(p);
+    }
+    return pairs;
+}
+
+} // namespace
 
 SSA2DEngineBase::SSA2DEngineBase(LayerSetup setup)
     : m_setup(std::move(setup)) {
@@ -64,7 +86,7 @@ void SSA2DEngineBase::processBlock(const std::vector<const float*>& channelData,
     m_phaseSumL2.clear();
     m_phaseSumR2.clear();
 
-    for (const auto& pair : m_setup.config.phantomPairs) {
+    for (const auto& pair : correlationPairs(m_setup.config)) {
         auto itL = m_setup.idToIndex.find(pair.first);
         auto itR = m_setup.idToIndex.find(pair.second);
         if (itL == m_setup.idToIndex.end() || itR == m_setup.idToIndex.end()) continue;
@@ -202,7 +224,7 @@ void SSA2DEngineBase::computeDMI() {
 
 void SSA2DEngineBase::computePhaseCorrelations() {
     m_data.phaseCorrelations.clear();
-    for (const auto& pair : m_setup.config.phantomPairs) {
+    for (const auto& pair : correlationPairs(m_setup.config)) {
         std::string pairId = pair.first + "-" + pair.second;
         auto itProd = m_phaseSumProduct.find(pairId);
         auto itL2 = m_phaseSumL2.find(pairId);

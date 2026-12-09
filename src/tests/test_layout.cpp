@@ -222,6 +222,44 @@ void test_silence_collapses_outline() {
         CHECK_NEAR(magnitudeOf(ch.pos), 0.0f, 0.0001f);
 }
 
+void test_edge_correlation_mapping() {
+    printf("  [RUN] test_edge_correlation_mapping\n");
+
+    auto cfg = ssa::MultichannelRouter::buildDefaultConfig714();
+    const auto& middle = cfg.layers.at("middle");
+
+    auto data = uniformData(middle.channels.size(), 1.0f);
+    // Correlation is stored keyed by pair id; the layout must pick it up in
+    // either order and expose it per ring edge.
+    data.phaseCorrelations["L-R"] = 0.75f;
+    data.phaseCorrelations["Lss-L"] = -0.5f;   // reverse order on purpose
+
+    auto placement = ssa::placeLayer(ssa::SpaceMode::SquareRoom, middle, data);
+    CHECK(placement.edgeCorrelation.size() == placement.perimeter.size());
+
+    int idxL = -1;
+    int idxLss = -1;
+    for (size_t i = 0; i < placement.perimeter.size(); ++i) {
+        if (placement.perimeter[i].id == "L") idxL = static_cast<int>(i);
+        if (placement.perimeter[i].id == "Lss") idxLss = static_cast<int>(i);
+    }
+    CHECK(idxL >= 0);
+    CHECK(idxLss >= 0);
+
+    // Edge starting at L runs to R (the next channel clockwise).
+    if (idxL >= 0)
+        CHECK_NEAR(placement.edgeCorrelation[static_cast<size_t>(idxL)], 0.75f, 0.0001f);
+    if (idxLss >= 0)
+        CHECK_NEAR(placement.edgeCorrelation[static_cast<size_t>(idxLss)], -0.5f, 0.0001f);
+
+    // Channels with no correlation data stay straight.
+    for (size_t i = 0; i < placement.perimeter.size(); ++i) {
+        const std::string& id = placement.perimeter[i].id;
+        if (id == "L" || id == "Lss") continue;
+        CHECK_NEAR(placement.edgeCorrelation[i], 0.0f, 0.0001f);
+    }
+}
+
 void run_layout_tests() {
     printf("\n[Room Layout Tests]\n");
     test_polygon_slot_angles();
@@ -231,4 +269,5 @@ void run_layout_tests() {
     test_level_and_inset_scaling();
     test_51_has_no_top_layer();
     test_silence_collapses_outline();
+    test_edge_correlation_mapping();
 }

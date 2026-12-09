@@ -36,6 +36,10 @@ struct LayerPlacement {
     std::vector<PlacedChannel> extras;
     // Full-scale outline (level == 1) in the same order as `perimeter`.
     std::vector<Vec2> nominal;
+    // Phase correlation of the edge from perimeter[i] to perimeter[i+1], in
+    // [-1, 1]. +1 means the two channels are fully correlated (edge bows
+    // outward), -1 means anti-phase (edge bows inward), 0 draws it straight.
+    std::vector<float> edgeCorrelation;
 };
 
 // Number of directional perimeter channels of a layer (LFE and centre excluded).

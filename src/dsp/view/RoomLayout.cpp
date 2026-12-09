@@ -124,15 +124,40 @@ LayerPlacement placeLayer(SpaceMode mode, const LayerConfig& layer,
 
     out.perimeter.reserve(nodes.size());
     out.nominal.reserve(nodes.size());
+    std::vector<bool> centreFlag;
+    centreFlag.reserve(nodes.size());
     for (const auto& n : nodes) {
         const float magnitude = clamp01(n.level) * inset;
         out.perimeter.push_back({ n.ch->id, fromPolar(n.angle, magnitude), n.level, n.spl });
         out.nominal.push_back(fromPolar(n.angle, inset));
+        centreFlag.push_back(isCentreChannel(*n.ch));
     }
 
     // LFE is not part of the spatial outline: park it at the rear centre.
     for (const auto& e : extras) {
         out.extras.push_back({ e.ch->id, fromPolar(180.0f, 0.30f * inset), e.level, e.spl });
+    }
+
+    // Correlation for every ring edge, so the UI can bow each side by the phase
+    // relationship of the two channels that meet there. The centre channel is
+    // skipped: it is an apex marker, not a corner of the closed room, so its
+    // neighbours (L and R) end up sharing one edge.
+    const size_t count = out.perimeter.size();
+    out.edgeCorrelation.assign(count, 0.0f);
+    for (size_t i = 0; i < count; ++i) {
+        size_t j = (i + 1) % count;
+        size_t guard = 0;
+        while (centreFlag[j] && guard++ < count)
+            j = (j + 1) % count;
+        if (j == i) continue;
+
+        const std::string& a = out.perimeter[i].id;
+        const std::string& b = out.perimeter[j].id;
+        auto it = data.phaseCorrelations.find(a + "-" + b);
+        if (it == data.phaseCorrelations.end())
+            it = data.phaseCorrelations.find(b + "-" + a);
+        if (it != data.phaseCorrelations.end())
+            out.edgeCorrelation[i] = it->second;
     }
 
     return out;

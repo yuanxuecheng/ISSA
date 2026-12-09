@@ -86,6 +86,7 @@ ChannelConfig MultichannelRouter::buildDefaultConfig714() {
         {"Lss", "Left Surround",-110.0f,  0.0f, ""},
     };
     middle.phantomPairs = {{"L","R"}, {"Lss","Rss"}, {"Lsr","Rsr"}};
+    middle.adjacentPairs = {{"L","R"}, {"R","Rss"}, {"Rss","Rsr"}, {"Rsr","Lsr"}, {"Lsr","Lss"}, {"Lss","L"}};
     cfg.layers["middle"] = std::move(middle);
 
     LayerConfig top;
@@ -98,6 +99,7 @@ ChannelConfig MultichannelRouter::buildDefaultConfig714() {
         {"Trl", "Top Rear Left",  -135.0f, 45.0f, ""},
     };
     top.phantomPairs = {{"Tfl","Tfr"}, {"Trl","Trr"}};
+    top.adjacentPairs = {{"Tfl","Tfr"}, {"Tfr","Trr"}, {"Trr","Trl"}, {"Trl","Tfl"}};
     cfg.layers["top"] = std::move(top);
 
     return cfg;
@@ -123,6 +125,7 @@ ChannelConfig MultichannelRouter::buildDefaultConfig514() {
         {"Ls",  "Left Surround", -110.0f, 0.0f, ""},
     };
     middle.phantomPairs = {{"L","R"}, {"Ls","Rs"}};
+    middle.adjacentPairs = {{"L","R"}, {"R","Rs"}, {"Rs","Ls"}, {"Ls","L"}};
     cfg.layers["middle"] = std::move(middle);
 
     LayerConfig top;
@@ -135,6 +138,7 @@ ChannelConfig MultichannelRouter::buildDefaultConfig514() {
         {"Trl", "Top Rear Left",  -135.0f, 45.0f, ""},
     };
     top.phantomPairs = {{"Tfl","Tfr"}, {"Trl","Trr"}};
+    top.adjacentPairs = {{"Tfl","Tfr"}, {"Tfr","Trr"}, {"Trr","Trl"}, {"Trl","Tfl"}};
     cfg.layers["top"] = std::move(top);
 
     return cfg;
@@ -160,6 +164,7 @@ ChannelConfig MultichannelRouter::buildDefaultConfig51() {
         {"Ls",  "Left Surround", -110.0f, 0.0f, ""},
     };
     middle.phantomPairs = {{"L","R"}, {"Ls","Rs"}};
+    middle.adjacentPairs = {{"L","R"}, {"R","Rs"}, {"Rs","Ls"}, {"Ls","L"}};
     cfg.layers["middle"] = std::move(middle);
     return cfg;
 }
@@ -186,6 +191,7 @@ ChannelConfig MultichannelRouter::buildDefaultConfig71() {
         {"Lss", "Left Surround",-110.0f,  0.0f, ""},
     };
     middle.phantomPairs = {{"L","R"}, {"Lss","Rss"}, {"Lsr","Rsr"}};
+    middle.adjacentPairs = {{"L","R"}, {"R","Rss"}, {"Rss","Rsr"}, {"Rsr","Lsr"}, {"Lsr","Lss"}, {"Lss","L"}};
     cfg.layers["middle"] = std::move(middle);
     return cfg;
 }
