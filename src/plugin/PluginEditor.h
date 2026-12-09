@@ -63,7 +63,8 @@ private:
     void drawPolarRings(juce::Graphics&, juce::Rectangle<int> bounds);
     void drawPolygonRoom(juce::Graphics&, juce::Rectangle<int> bounds);
     void drawLayer(juce::Graphics&, juce::Point<float> centre, float scale,
-                   const LayerPlacement&, juce::Colour, bool showLabels);
+                   const LayerPlacement&, juce::Colour, bool showLabels,
+                   bool showRays = false);
 
     static juce::Point<float> toScreen(Vec2 v, juce::Point<float> centre, float scale)
     {

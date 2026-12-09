@@ -17,6 +17,11 @@ const juce::Colour kAccent(0xFF3A4356);
 
 constexpr float kPi = 3.14159265358979323846f;
 
+// juce::String (const char*) decodes with CharPointer_ASCII, i.e. one byte per
+// character, so every non-ASCII literal has to be declared as UTF-8 explicitly
+// or the Chinese labels come out as mojibake ("中层" -> "ä¸­å±").
+juce::String utf8 (const char* text) { return juce::String::fromUTF8 (text); }
+
 juce::String dbText(float db) {
     if (db <= -100.0f) return "-inf";
     return juce::String(db, 1);
@@ -38,7 +43,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     const char* names[3] = { "方角房", "极坐标", "多边形" };
     for (int i = 0; i < 3; ++i) {
         auto& b = m_modeButtons[i];
-        b.setButtonText(juce::String(names[i]));
+        b.setButtonText(utf8(names[i]));
         b.setClickingTogglesState(true);
         b.setRadioGroupId(7001);
         b.setColour(juce::TextButton::buttonColourId, kPanel);
@@ -146,7 +151,7 @@ void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
     const auto& cfg = m_configSnap;
     g.setColour(kTextDim);
     g.setFont(juce::FontOptions(11.0f));
-    juce::String info = juce::String(cfg.format) + "   ·   " + juce::String(cfg.channelWeighting);
+    juce::String info = juce::String(cfg.format) + utf8("   ·   ") + juce::String(cfg.channelWeighting);
     g.drawText(info, area.removeFromLeft(320), juce::Justification::centredLeft, false);
 }
 
@@ -163,25 +168,25 @@ void PluginEditor::drawReadouts(juce::Graphics& g, juce::Rectangle<int> bounds)
     g.setColour(kMiddle);
     g.fillEllipse(static_cast<float>(legend.getX()), static_cast<float>(legend.getCentreY()) - 3.0f, 6.0f, 6.0f);
     g.setColour(kText);
-    g.drawText("中层 Bed", legend.withTrimmedLeft(12), juce::Justification::centredLeft, false);
+    g.drawText(utf8("中层 Bed"), legend.withTrimmedLeft(12), juce::Justification::centredLeft, false);
 
     auto legend2 = area.removeFromLeft(150);
     g.setColour(kTop);
     g.fillEllipse(static_cast<float>(legend2.getX()), static_cast<float>(legend2.getCentreY()) - 3.0f, 6.0f, 6.0f);
     g.setColour(kText);
-    g.drawText("上层 Height", legend2.withTrimmedLeft(12), juce::Justification::centredLeft, false);
+    g.drawText(utf8("上层 Height"), legend2.withTrimmedLeft(12), juce::Justification::centredLeft, false);
 
     g.setColour(kTextDim);
     juce::String readout;
-    readout << "中层 SPL " << dbText(middle.totalSPL) << " dB";
-    readout << "    上层 SPL " << dbText(top.totalSPL) << " dB";
+    readout << utf8("中层 SPL ") << dbText(middle.totalSPL) << " dB";
+    readout << utf8("    上层 SPL ") << dbText(top.totalSPL) << " dB";
     readout << "    DMI " << juce::String(middle.dmi.x, 2) << ", " << juce::String(middle.dmi.y, 2);
     readout << "    PSI " << juce::String(middle.psi.position, 2) << " / w " << juce::String(middle.psi.width, 2);
     g.drawText(readout, area, juce::Justification::centredLeft, false);
 
     auto hint = bounds.reduced(16, 6).removeFromRight(150);
     g.setColour(kTextDim.withAlpha(0.7f));
-    g.drawText("1 / 2 / 3 切换空间", hint, juce::Justification::centredRight, false);
+    g.drawText(utf8("1 / 2 / 3 切换空间"), hint, juce::Justification::centredRight, false);
 }
 
 // ============================================================================
@@ -216,7 +221,7 @@ void PluginEditor::paint(juce::Graphics& g)
 // ============================================================================
 void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float scale,
                              const LayerPlacement& placement, juce::Colour colour,
-                             bool showLabels)
+                             bool showLabels, bool showRays)
 {
     if (placement.perimeter.empty()) return;
 
@@ -245,6 +250,27 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
     g.setColour(colour);
     g.strokePath(path, juce::PathStrokeType(2.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
 
+    if (showRays) {
+        // Sight lines from the listening position to every bed speaker, plus the
+        // L-R front chord. Together they show the angular spread of the bed the
+        // way a goniometer shows the stereo image.
+        g.setColour(colour.withAlpha(0.20f));
+        for (size_t i = 0; i < n; ++i)
+            g.drawLine(juce::Line<float>(centre, toScreen(pts[i].pos, centre, scale)), 0.8f);
+
+        const PlacedChannel* left = nullptr;
+        const PlacedChannel* right = nullptr;
+        for (const auto& ch : pts) {
+            if (ch.id == "L") left = &ch;
+            else if (ch.id == "R") right = &ch;
+        }
+        if (left != nullptr && right != nullptr) {
+            g.setColour(colour.withAlpha(0.60f));
+            g.drawLine(juce::Line<float>(toScreen(left->pos, centre, scale),
+                                         toScreen(right->pos, centre, scale)), 1.4f);
+        }
+    }
+
     // Node markers + labels.
     g.setFont(juce::FontOptions(10.5f));
     for (size_t i = 0; i < n; ++i) {
@@ -258,9 +284,15 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
         if (!showLabels) continue;
 
         // Push the label outward from the centre so it never covers the outline.
+        // The centre channel sits exactly on the origin, where "outward" is
+        // undefined, so it gets a fixed offset above the dot instead of landing
+        // on top of the DMI cross.
         juce::Point<float> dir = p - centre;
-        const float len = std::max(1.0f, dir.getDistanceFromOrigin());
-        dir *= (14.0f / len);
+        const float len = dir.getDistanceFromOrigin();
+        if (len < 2.0f)
+            dir = { 0.0f, -15.0f };
+        else
+            dir *= (14.0f / len);
 
         auto labelArea = juce::Rectangle<float>(p.x + dir.x - 36.0f, p.y + dir.y - 8.0f, 72.0f, 15.0f);
         g.setColour(kText.withAlpha(0.85f));
@@ -323,7 +355,7 @@ void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds
         drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, top, 0.58f), kTop, true);
 
     if (auto it = cfg.layers.find("middle"); it != cfg.layers.end())
-        drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, middle, 1.0f), kMiddle, true);
+        drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, middle, 1.0f), kMiddle, true, true);
 
     // DMI cross and PSI marker, in the same room coordinates.
     const auto dmiPos = juce::Point<float>(centre.x + middle.dmi.x * half, centre.y - middle.dmi.y * half);
@@ -376,7 +408,7 @@ void PluginEditor::drawPolarRings(juce::Graphics& g, juce::Rectangle<int> bounds
         const float rad = static_cast<float>(i * 90) * kPi / 180.0f;
         const auto p = juce::Point<float>(centre.x + std::sin(rad) * (radius + 16.0f),
                                           centre.y - std::cos(rad) * (radius + 16.0f));
-        g.drawText(juce::String(cardinals[i]), juce::Rectangle<float>(p.x - 30.0f, p.y - 7.0f, 60.0f, 14.0f),
+        g.drawText(utf8(cardinals[i]), juce::Rectangle<float>(p.x - 30.0f, p.y - 7.0f, 60.0f, 14.0f),
                    juce::Justification::centred, false);
     }
 
@@ -390,7 +422,7 @@ void PluginEditor::drawPolarRings(juce::Graphics& g, juce::Rectangle<int> bounds
         drawLayer(g, centre, radius, placeLayer(SpaceMode::PolarRings, it->second, top, 1.0f), kTop, true);
 
     if (auto it = cfg.layers.find("middle"); it != cfg.layers.end())
-        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolarRings, it->second, middle, 1.0f), kMiddle, true);
+        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolarRings, it->second, middle, 1.0f), kMiddle, true, true);
 
     g.setColour(kGrid);
     g.fillEllipse(centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
@@ -435,7 +467,7 @@ void PluginEditor::drawPolygonRoom(juce::Graphics& g, juce::Rectangle<int> bound
 
         g.setColour(kTextDim);
         g.setFont(juce::FontOptions(9.5f));
-        const juce::String label = juce::String(sides) + " 边 + 屋顶   (" + cfg.format + ")";
+        const juce::String label = juce::String(sides) + utf8(" 边 + 屋顶   (") + cfg.format + ")";
         g.drawText(label, juce::Rectangle<float>(centre.x - 90.0f, centre.y + radius + 6.0f, 180.0f, 14.0f),
                    juce::Justification::centred, false);
     }
@@ -449,7 +481,7 @@ void PluginEditor::drawPolygonRoom(juce::Graphics& g, juce::Rectangle<int> bound
         drawLayer(g, centre, radius, placeLayer(SpaceMode::PolygonRoom, *topLayer, top, 1.0f), kTop, true);
 
     if (middleLayer != nullptr)
-        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolygonRoom, *middleLayer, middle, 1.0f), kMiddle, true);
+        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolygonRoom, *middleLayer, middle, 1.0f), kMiddle, true, true);
 
     g.setColour(kGrid);
     g.fillEllipse(centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);

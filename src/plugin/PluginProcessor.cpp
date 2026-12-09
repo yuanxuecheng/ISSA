@@ -10,6 +10,13 @@ PluginProcessor::PluginProcessor()
         .withInput("Input", juce::AudioChannelSet::create7point1point4(), true)
         .withOutput("Output", juce::AudioChannelSet::create7point1point4(), true))
 {
+    // The analysis labels in the UI are Chinese, so the default sans face has to
+    // come from a family that actually carries CJK glyphs; JUCE's built-in
+    // "Default Sans Serif" resolves to a Latin-only face on this Windows install
+    // and the labels came out as mojibake.
+    juce::LookAndFeel::getDefaultLookAndFeel()
+        .setDefaultSansSerifTypefaceName("Microsoft YaHei UI");
+
     applyBusLayout(juce::AudioChannelSet::create5point1point4());
     rebuildEngines();
 }
@@ -25,14 +32,20 @@ void PluginProcessor::applyBusLayout(const juce::AudioChannelSet& layout)
     // 10-channel buses therefore keep their rear and height channels instead of
     // falling back to "Ch10"/"Ch11".
     const juce::SpinLock::ScopedLockType sl (m_snapshotLock);
-    if (layout == ACS::create7point1point4()) {
+    // Match the host layout exactly when it is a named one, otherwise fall back
+    // to the channel count: Reaper hands over a discrete bus for multichannel
+    // VST3 tracks, so the 7.1.4 arrangement arrives as "12 discrete channels"
+    // and never compares equal to create7point1point4().
+    const int channels = layout.size();
+
+    if (layout == ACS::create7point1point4() || channels == 12) {
         m_channelConfig = MultichannelRouter::buildDefaultConfig714();
         m_busChannelIds = { "L", "R", "C", "LFE", "Lss", "Rss", "Lsr", "Rsr",
                             "Tfl", "Tfr", "Trl", "Trr" };
-    } else if (layout == ACS::create5point1point4()) {
+    } else if (layout == ACS::create5point1point4() || channels == 10) {
         m_channelConfig = MultichannelRouter::buildDefaultConfig514();
         m_busChannelIds = { "L", "R", "C", "LFE", "Ls", "Rs", "Tfl", "Tfr", "Trl", "Trr" };
-    } else if (layout == ACS::create7point1()) {
+    } else if (layout == ACS::create7point1() || channels == 8) {
         m_channelConfig = MultichannelRouter::buildDefaultConfig71();
         m_busChannelIds = { "L", "R", "C", "LFE", "Lss", "Rss", "Lsr", "Rsr" };
     } else {

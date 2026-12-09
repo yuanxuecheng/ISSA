@@ -195,6 +195,8 @@ struct LayerPlacement {
 5. **`totalLoudness` 目前恒为 0**：LUFS 引擎没接进来，UI 千万别读它当响度显示
 6. **无版本控制历史之前的老代码**：2026-12-08 才 `git init`，此前改动无可追溯记录
 7. **多副本同名插件**：系统里曾同时存在 32 位旧装（`Program Files (x86)\VSTPlugIns`）与 64 位新装，Reaper 按文件名解析会撞上旧的那份。已清理，日后发布前务必确认只剩 `Common Files\VST3`
+8. **JUCE 字符串编码**：`juce::String(const char*)` 走 `CharPointer_ASCII`，一个字节当一个字符，中文必须 `juce::String::fromUTF8()` 包装，否则屏幕上出现 "ä¸­å±" 式乱码（2026-12-09 实测；`PluginEditor.cpp` 里统一由辅助函数 `utf8()` 处理）
+9. **宿主总线布局**：Reaper 的多声道 VST3 轨以"离散 N 声道"上报，`== create7point1point4()` 判定不成立。`applyBusLayout()` 已改为先精确匹配、再按声道数兜底（12→7.1.4 / 10→5.1.4 / 8→7.1 / 其余→5.1）
 
 ---
 
