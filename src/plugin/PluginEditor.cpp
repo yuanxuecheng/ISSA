@@ -50,6 +50,9 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     }
     syncModeButtons();
 
+    m_configSnap = m_processor.getChannelConfigCopy();
+    m_processor.tryGetSnapshot(m_middleSnap, m_topSnap);
+
     startTimerHz(30);
 }
 
@@ -57,6 +60,14 @@ PluginEditor::~PluginEditor() = default;
 
 void PluginEditor::timerCallback()
 {
+    // Copy out of the processor under its spin lock; if the audio thread is
+    // mid-publish we simply keep the previous frame and redraw that.
+    if (m_processor.tryGetSnapshot(m_middleSnap, m_topSnap) == false) {
+        repaint();
+        return;
+    }
+
+    m_configSnap = m_processor.getChannelConfigCopy();
     updateSmoothing();
     repaint();
 }
@@ -97,8 +108,8 @@ void PluginEditor::updateSmoothing()
         }
     };
 
-    step(m_processor.getMiddleData(), m_middleSmoothing);
-    step(m_processor.getTopData(), m_topSmoothing);
+    step(m_middleSnap, m_middleSmoothing);
+    step(m_topSnap, m_topSmoothing);
 }
 
 void PluginEditor::applySmoothing(SpatialData2D& data, const SmoothedLayer& state)
@@ -132,10 +143,10 @@ void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
     auto titleArea = area.removeFromLeft(140);
     g.drawText("IMMERSIVE SSA", titleArea, juce::Justification::centredLeft, false);
 
-    const auto& cfg = m_processor.getChannelConfig();
+    const auto& cfg = m_configSnap;
     g.setColour(kTextDim);
     g.setFont(juce::FontOptions(11.0f));
-    juce::String info = cfg.format + "   ·   " + cfg.channelWeighting;
+    juce::String info = juce::String(cfg.format) + "   ·   " + juce::String(cfg.channelWeighting);
     g.drawText(info, area.removeFromLeft(320), juce::Justification::centredLeft, false);
 }
 
@@ -143,8 +154,8 @@ void PluginEditor::drawReadouts(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
     auto area = bounds.reduced(16, 6);
 
-    const auto& middle = m_processor.getMiddleData();
-    const auto& top = m_processor.getTopData();
+    const auto& middle = m_middleSnap;
+    const auto& top = m_topSnap;
 
     g.setFont(juce::FontOptions(11.0f));
 
@@ -302,9 +313,9 @@ void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds
     g.drawText("FRONT", juce::Rectangle<float>(centre.x - 30.0f, room.getY() - 16.0f, 60.0f, 12.0f),
                juce::Justification::centred, false);
 
-    const auto& cfg = m_processor.getChannelConfig();
-    SpatialData2D middle = m_processor.getMiddleData();
-    SpatialData2D top = m_processor.getTopData();
+    const auto& cfg = m_configSnap;
+    SpatialData2D middle = m_middleSnap;
+    SpatialData2D top = m_topSnap;
     applySmoothing(middle, m_middleSmoothing);
     applySmoothing(top, m_topSmoothing);
 
@@ -369,9 +380,9 @@ void PluginEditor::drawPolarRings(juce::Graphics& g, juce::Rectangle<int> bounds
                    juce::Justification::centred, false);
     }
 
-    const auto& cfg = m_processor.getChannelConfig();
-    SpatialData2D middle = m_processor.getMiddleData();
-    SpatialData2D top = m_processor.getTopData();
+    const auto& cfg = m_configSnap;
+    SpatialData2D middle = m_middleSnap;
+    SpatialData2D top = m_topSnap;
     applySmoothing(middle, m_middleSmoothing);
     applySmoothing(top, m_topSmoothing);
 
@@ -394,7 +405,7 @@ void PluginEditor::drawPolygonRoom(juce::Graphics& g, juce::Rectangle<int> bound
     const auto centre = inner.getCentre().toFloat();
     const float radius = static_cast<float>(std::min(inner.getWidth(), inner.getHeight())) * 0.42f;
 
-    const auto& cfg = m_processor.getChannelConfig();
+    const auto& cfg = m_configSnap;
     const LayerConfig* middleLayer = nullptr;
     const LayerConfig* topLayer = nullptr;
     if (auto it = cfg.layers.find("middle"); it != cfg.layers.end()) middleLayer = &it->second;
@@ -429,8 +440,8 @@ void PluginEditor::drawPolygonRoom(juce::Graphics& g, juce::Rectangle<int> bound
                    juce::Justification::centred, false);
     }
 
-    SpatialData2D middle = m_processor.getMiddleData();
-    SpatialData2D top = m_processor.getTopData();
+    SpatialData2D middle = m_middleSnap;
+    SpatialData2D top = m_topSnap;
     applySmoothing(middle, m_middleSmoothing);
     applySmoothing(top, m_topSmoothing);
 

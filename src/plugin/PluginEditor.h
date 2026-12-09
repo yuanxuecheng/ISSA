@@ -36,6 +36,13 @@ private:
     SpaceMode m_spaceMode = SpaceMode::SquareRoom;
     juce::TextButton m_modeButtons[3];
 
+    // Everything the paint code touches lives here, refreshed once per timer
+    // tick on the message thread. paint() must never reach into the processor:
+    // the audio thread owns that data and mutates it every block.
+    SpatialData2D m_middleSnap;
+    SpatialData2D m_topSnap;
+    ChannelConfig m_configSnap;
+
     // Per-channel display smoothing: fast attack, slow release, so the outline
     // reads like a meter instead of a flickering oscilloscope.
     struct SmoothedLayer {

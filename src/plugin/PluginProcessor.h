@@ -50,10 +50,15 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
-    // Accessors for GUI
-    const SpatialData2D& getMiddleData() const { return m_middleData; }
-    const SpatialData2D& getTopData() const { return m_topData; }
-    const ChannelConfig& getChannelConfig() const { return m_channelConfig; }
+    // Snapshot accessors for the GUI.
+    //
+    // The audio thread publishes the analysis results and the message thread
+    // reads them, so the editor must never hold a reference into this object:
+    // SpatialData2D owns a std::map, and a live reference read while the audio
+    // thread assigns it is a heap-corrupting race (it crashed Reaper inside
+    // std::_Tree). Both calls copy out under a spin lock instead.
+    bool tryGetSnapshot(SpatialData2D& middle, SpatialData2D& top) const;
+    ChannelConfig getChannelConfigCopy() const;
 
 private:
     // Pick the channel configuration and the bus -> channel-id mapping that
@@ -69,6 +74,11 @@ private:
 
     SpatialData2D m_middleData;
     SpatialData2D m_topData;
+
+    // Guards m_middleData / m_topData / m_channelConfig / m_busChannelIds.
+    // The audio thread only ever swaps or copies small members inside it; the
+    // editor uses tryEnter and skips a frame rather than making audio wait.
+    mutable juce::SpinLock m_snapshotLock;
 
     std::vector<const float*> m_channelPtrs;
     std::vector<std::string> m_channelIds;

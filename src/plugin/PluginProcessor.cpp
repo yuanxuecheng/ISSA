@@ -1,6 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+#include <utility>
+
 namespace ssa {
 
 PluginProcessor::PluginProcessor()
@@ -22,6 +24,7 @@ void PluginProcessor::applyBusLayout(const juce::AudioChannelSet& layout)
     // the engines map ids onto the layer configuration themselves. 12- and
     // 10-channel buses therefore keep their rear and height channels instead of
     // falling back to "Ch10"/"Ch11".
+    const juce::SpinLock::ScopedLockType sl (m_snapshotLock);
     if (layout == ACS::create7point1point4()) {
         m_channelConfig = MultichannelRouter::buildDefaultConfig714();
         m_busChannelIds = { "L", "R", "C", "LFE", "Lss", "Rss", "Lsr", "Rsr",
@@ -49,8 +52,11 @@ void PluginProcessor::rebuildEngines()
     if (auto it = m_channelConfig.layers.find("top"); it != m_channelConfig.layers.end())
         m_topEngine = std::make_unique<TopEngine>(it->second);
 
-    m_middleData = SpatialData2D();
-    m_topData = SpatialData2D();
+    {
+        const juce::SpinLock::ScopedLockType sl (m_snapshotLock);
+        m_middleData = SpatialData2D();
+        m_topData = SpatialData2D();
+    }
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
@@ -68,6 +74,23 @@ void PluginProcessor::releaseResources()
 {
     m_middleEngine.reset();
     m_topEngine.reset();
+}
+
+bool PluginProcessor::tryGetSnapshot(SpatialData2D& middle, SpatialData2D& top) const
+{
+    const juce::SpinLock::ScopedTryLockType sl (m_snapshotLock);
+    if (!sl.isLocked())
+        return false;
+
+    middle = m_middleData;
+    top = m_topData;
+    return true;
+}
+
+ChannelConfig PluginProcessor::getChannelConfigCopy() const
+{
+    const juce::SpinLock::ScopedLockType sl (m_snapshotLock);
+    return m_channelConfig;
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -103,12 +126,18 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     if (m_middleEngine != nullptr) {
         m_middleEngine->processBlock(m_channelPtrs, m_channelIds, static_cast<size_t>(numSamples));
-        m_middleData = m_middleEngine->getSpatialData();
+        SpatialData2D data = m_middleEngine->getSpatialData();
+        // tryEnter: never block the audio thread just to publish a frame the UI
+        // will redraw in ~33 ms anyway.
+        const juce::SpinLock::ScopedTryLockType sl (m_snapshotLock);
+        if (sl.isLocked()) std::swap(m_middleData, data);
     }
 
     if (m_topEngine != nullptr) {
         m_topEngine->processBlock(m_channelPtrs, m_channelIds, static_cast<size_t>(numSamples));
-        m_topData = m_topEngine->getSpatialData();
+        SpatialData2D data = m_topEngine->getSpatialData();
+        const juce::SpinLock::ScopedTryLockType sl (m_snapshotLock);
+        if (sl.isLocked()) std::swap(m_topData, data);
     }
 
     // Note: the spherical energy field (SphericalEnergyEngine) is intentionally

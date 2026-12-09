@@ -194,3 +194,16 @@ struct LayerPlacement {
 4. **相位相关配色**：绿正/黄弱/红负是行业惯例，但具体色值需自定以避开 RTW 视觉资产
 5. **`totalLoudness` 目前恒为 0**：LUFS 引擎没接进来，UI 千万别读它当响度显示
 6. **无版本控制历史之前的老代码**：2026-12-08 才 `git init`，此前改动无可追溯记录
+7. **多副本同名插件**：系统里曾同时存在 32 位旧装（`Program Files (x86)\VSTPlugIns`）与 64 位新装，Reaper 按文件名解析会撞上旧的那份。已清理，日后发布前务必确认只剩 `Common Files\VST3`
+
+---
+
+## 十一、线程模型
+
+音频线程与消息线程之间只允许有一条通道：`PluginProcessor::tryGetSnapshot()` 和 `getChannelConfigCopy()`。
+
+- 音频线程在 `processBlock` 内把引擎结果取到局部变量，再用 `SpinLock::ScopedTryLockType` 与成员 `swap`（O(1)、不分配）。抢不到锁就跳过这一块发布，**绝不阻塞**。
+- 编辑器每 1/30 秒用 `ScopedTryLockType` 拷出 `m_middleSnap / m_topSnap / m_configSnap`；`paint()` 只读这三个副本，任何时候都不引用 processor 的内部对象。
+- `applyBusLayout()` 改写 `m_channelConfig / m_busChannelIds` 时持同一把锁。
+
+**硬性约束**：`SpatialData2D` 内含 `std::map`，任何"把 const 引用直接交给 UI"的写法都会在音频线程赋值时崩溃。2026-12-09 实测：Reaper 7.7.3 插入插件即 `0xc0000005`，故障偏移 `ImmersiveSSA.vst3+0xEC38FC`，PDB 解析落在 `MSVC/.../xtree:1698`（`std::_Tree` 遍历）。修复前 `getMiddleData()` 返回内部引用就是元凶。
