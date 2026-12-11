@@ -42,6 +42,36 @@ struct Candidate {
     float angle = 0.0f; // degrees clockwise from front, [0, 360)
 };
 
+// Square-room presentation uses fixed diagonals rather than the ITU azimuths:
+// every corner channel sits on a 45 degree diagonal, the side channels sit on
+// the 90 degree axis. That is what makes an all-equal bed read as a square.
+bool squareRoomAngle(const std::string& id, float& degrees) {
+    if (id == "C")   { degrees = 0.0f;    return true; }
+    if (id == "L")   { degrees = -45.0f;  return true; }
+    if (id == "R")   { degrees = 45.0f;   return true; }
+    if (id == "Ls")  { degrees = -135.0f; return true; }
+    if (id == "Rs")  { degrees = 135.0f;  return true; }
+    if (id == "Lss") { degrees = -90.0f;  return true; }
+    if (id == "Rss") { degrees = 90.0f;   return true; }
+    if (id == "Lsr") { degrees = -135.0f; return true; }
+    if (id == "Rsr") { degrees = 135.0f;  return true; }
+    if (id == "Tfl") { degrees = -45.0f;  return true; }
+    if (id == "Tfr") { degrees = 45.0f;   return true; }
+    if (id == "Trl") { degrees = -135.0f; return true; }
+    if (id == "Trr") { degrees = 135.0f;  return true; }
+    return false;
+}
+
+// Project a polar point onto the square of half-width `magnitude` in the same
+// direction, so a channel at any azimuth reaches the square edge at full scale
+// and the side channels are shortened by 1/sqrt(2) relative to the corners.
+Vec2 toSquareContour(float angleDeg, float magnitude) {
+    const Vec2 dir = fromPolar(angleDeg, 1.0f);
+    const float s = std::max(std::fabs(dir.x), std::fabs(dir.y));
+    if (s < 1e-6f) return { 0.0f, 0.0f };
+    return { dir.x * magnitude / s, dir.y * magnitude / s };
+}
+
 } // namespace
 
 std::vector<float> polygonSlotAngles(int sides) {
@@ -107,7 +137,20 @@ LayerPlacement placeLayer(SpaceMode mode, const LayerConfig& layer,
 
     std::vector<Candidate> nodes = ring;
 
-    if (mode != SpaceMode::PolarRings) {
+    if (mode == SpaceMode::SquareRoom) {
+        // Every channel gets its presentation diagonal: corners at +-45 and
+        // +-135, side channels on +-90, regardless of the configured azimuth.
+        for (auto& n : nodes) {
+            float a = 0.0f;
+            if (squareRoomAngle(n.ch->id, a))
+                n.angle = wrap360(a);
+        }
+        for (auto& c : centres) {
+            float a = 0.0f;
+            if (squareRoomAngle(c.ch->id, a))
+                c.angle = wrap360(a);
+        }
+    } else if (mode != SpaceMode::PolarRings) {
         // Snap the perimeter onto a regular polygon so the room shape follows
         // the channel count (5.1 -> square, 7.1 -> hexagon) instead of the raw
         // ITU azimuths (which would give a trapezoid).
@@ -128,8 +171,20 @@ LayerPlacement placeLayer(SpaceMode mode, const LayerConfig& layer,
     centreFlag.reserve(nodes.size());
     for (const auto& n : nodes) {
         const float magnitude = clamp01(n.level) * inset;
-        out.perimeter.push_back({ n.ch->id, fromPolar(n.angle, magnitude), n.level, n.spl });
-        out.nominal.push_back(fromPolar(n.angle, inset));
+        Vec2 pos;
+        Vec2 nominal;
+        if (mode == SpaceMode::SquareRoom) {
+            // Level contours are squares at full scale, so a 0 dBFS channel
+            // lands on the full-scale watermark and a calibration-level channel
+            // lands on the calibration watermark, whatever its azimuth.
+            pos = toSquareContour(n.angle, magnitude);
+            nominal = toSquareContour(n.angle, inset);
+        } else {
+            pos = fromPolar(n.angle, magnitude);
+            nominal = fromPolar(n.angle, inset);
+        }
+        out.perimeter.push_back({ n.ch->id, pos, n.level, n.spl });
+        out.nominal.push_back(nominal);
         centreFlag.push_back(isCentreChannel(*n.ch));
     }
 

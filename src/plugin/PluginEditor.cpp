@@ -35,6 +35,17 @@ juce::String channelLabel(const PlacedChannel& ch) {
     return juce::String(ch.id) + "  " + dbText(ch.spl);
 }
 
+// Colour scale for an inter-channel correlation value: red on the fully
+// anti-phase side, through yellow and a white zero zone, to green (and a paler
+// green at the very top) on the fully in-phase side.
+juce::Colour correlationColour(float c) {
+    if (c >= 0.75f)  return juce::Colour(0xFF9EE8B4);   // 浅绿
+    if (c >= 0.10f)  return juce::Colour(0xFF3FBF6B);   // 绿
+    if (c > -0.10f)  return juce::Colour(0xFFF2F4F8);   // 白
+    if (c > -0.75f)  return juce::Colour(0xFFE8C24A);   // 黄
+    return juce::Colour(0xFFE06C6C);                    // 红
+}
+
 } // namespace
 
 PluginEditor::PluginEditor(PluginProcessor& p)
@@ -65,6 +76,13 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     m_corrButton.setTooltip(utf8("切换相邻声道相关性的显示方式：曲线 / 折线 / 表格"));
     m_corrButton.onClick = [this] { cycleCorrelationMode(); };
     addAndMakeVisible(m_corrButton);
+
+    m_calButton.setColour(juce::TextButton::buttonColourId, kPanel);
+    m_calButton.setColour(juce::TextButton::textColourOffId, kTextDim);
+    m_calButton.setTooltip(utf8("校准电平参考线：-18 / -20 dBFS"));
+    m_calButton.onClick = [this] { cycleCalibration(); };
+    addAndMakeVisible(m_calButton);
+    syncCalButton();
 
     m_configSnap = m_processor.getChannelConfigCopy();
     m_processor.tryGetSnapshot(m_middleSnap, m_topSnap);
@@ -128,6 +146,20 @@ void PluginEditor::syncCorrButton()
     m_corrButton.setButtonText(utf8(names[static_cast<int>(m_corrMode)]));
 }
 
+void PluginEditor::cycleCalibration()
+{
+    m_calDb = (m_calDb == -18) ? -20 : -18;
+    syncCalButton();
+    repaint();
+}
+
+void PluginEditor::syncCalButton()
+{
+    juce::String text = utf8("校准 ") ;
+    text << m_calDb << " dBFS";
+    m_calButton.setButtonText(text);
+}
+
 void PluginEditor::updateSmoothing()
 {
     auto step = [](const SpatialData2D& raw, SmoothedLayer& state) {
@@ -154,17 +186,21 @@ void PluginEditor::applySmoothing(SpatialData2D& data, const SmoothedLayer& stat
 
 void PluginEditor::resized()
 {
-    auto header = getLocalBounds().removeFromTop(44).reduced(12, 6);
+    auto header = getLocalBounds().removeFromTop(76).reduced(12, 8);
+
+    auto topRow = header.removeFromTop(24);
     const int buttonWidth = 78;
-    const int buttonHeight = 24;
-    header.removeFromRight(8);
+    topRow.removeFromRight(8);
     for (int i = 2; i >= 0; --i) {
-        m_modeButtons[i].setBounds(header.removeFromRight(buttonWidth).withHeight(buttonHeight));
-        header.removeFromRight(6);
+        m_modeButtons[i].setBounds(topRow.removeFromRight(buttonWidth));
+        topRow.removeFromRight(6);
     }
 
+    auto secondRow = header.removeFromTop(24).withTrimmedTop(8);
+    m_corrButton.setBounds(secondRow.removeFromRight(112));
+
     auto footer = getLocalBounds().removeFromBottom(56).reduced(16, 16);
-    m_corrButton.setBounds(footer.removeFromRight(112).withHeight(24));
+    m_calButton.setBounds(footer.removeFromRight(126).withHeight(24));
 }
 
 // ============================================================================
@@ -172,7 +208,7 @@ void PluginEditor::resized()
 // ============================================================================
 void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
-    auto area = bounds.reduced(14, 0);
+    auto area = bounds.removeFromTop(28).reduced(14, 0);
 
     g.setColour(kText);
     g.setFont(juce::FontOptions(15.0f, juce::Font::bold));
@@ -217,54 +253,65 @@ void PluginEditor::drawReadouts(juce::Graphics& g, juce::Rectangle<int> bounds)
 }
 
 // ============================================================================
-// Correlation table (third presentation of the same numbers)
+// Correlation bars (third presentation of the same numbers)
 // ============================================================================
-void PluginEditor::drawCorrelationTables(juce::Graphics& g, juce::Rectangle<int> bounds)
+// Each adjacent pair gets a two-sided bar at the midpoint of the line joining
+// the two speakers, just inside the room boundary. The bar grows from zero
+// towards -1 or +1 along the edge, and is coloured by the correlation band, so
+// the room outline itself carries the numbers without any separate list.
+void PluginEditor::drawCorrelationBars(juce::Graphics& g, juce::Point<float> centre, float scale,
+                                       const LayerPlacement& placement, juce::Colour layerColour,
+                                       float inwardOffset)
 {
-    auto fill = [&](const std::string& layerKey, const SpatialData2D& data, juce::Colour colour,
-                    juce::Rectangle<int> box, const juce::String& title) {
-        auto it = m_configSnap.layers.find(layerKey);
-        if (it == m_configSnap.layers.end()) return;
+    const auto& pts = placement.perimeter;
+    const size_t n = pts.size();
+    if (n < 3) return;
 
-        auto placement = placeLayer(m_spaceMode, it->second, data, 1.0f);
-        const auto& pts = placement.perimeter;
-        if (pts.empty()) return;
+    for (size_t i = 0; i < n; ++i) {
+        const size_t j = (i + 1) % n;
+        // The centre channel is the roof apex, not a corner of the closed room.
+        if (pts[i].id == "C" || pts[j].id == "C") continue;
 
-        g.setColour(colour);
-        g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
-        g.drawText(title, box.removeFromTop(14), juce::Justification::centredLeft, false);
+        const auto pa = toScreen(pts[i].pos, centre, scale);
+        const auto pb = toScreen(pts[j].pos, centre, scale);
+        juce::Point<float> dir = pb - pa;
+        const float len = dir.getDistanceFromOrigin();
+        if (len < 10.0f) continue;
+        dir /= len;
 
-        g.setFont(juce::FontOptions(9.5f));
-        constexpr int rowHeight = 13;
-        for (size_t i = 0; i < pts.size(); ++i) {
-            if (pts[i].id == "C") continue;
+        juce::Point<float> normal(dir.y, -dir.x);
+        if ((pa - centre).getDotProduct(normal) < 0.0f) normal = -normal;
 
-            size_t j = (i + 1) % pts.size();
-            size_t guard = 0;
-            while (pts[j].id == "C" && guard++ < pts.size())
-                j = (j + 1) % pts.size();
+        // Anchor on the chord midpoint, pushed inside the wall.
+        const auto anchor = (pa + pb) * 0.5f + normal * inwardOffset;
+        const float reach = juce::jlimit(10.0f, 30.0f, len * 0.20f);
 
-            if (box.getHeight() < rowHeight) break;
-            auto row = box.removeFromTop(rowHeight);
-
-            const float corr = (i < placement.edgeCorrelation.size())
-                                   ? placement.edgeCorrelation[i]
-                                   : 0.0f;
-
-            g.setColour(colour.withAlpha(0.85f));
-            auto nameArea = row.removeFromLeft(84);
-            g.drawText(juce::String(pts[i].id) + "-" + juce::String(pts[j].id), nameArea,
-                       juce::Justification::centredLeft, false);
-
-            g.setColour(corr < -0.02f ? juce::Colour(0xFFE06C6C)
-                                      : (corr > 0.02f ? colour : kTextDim));
-            g.drawText(juce::String(corr, 2), row, juce::Justification::centredRight, false);
+        // Static -1..+1 track with ticks, so the bar length is measurable.
+        g.setColour(layerColour.withAlpha(0.22f));
+        g.drawLine(anchor.x - dir.x * reach, anchor.y - dir.y * reach,
+                   anchor.x + dir.x * reach, anchor.y + dir.y * reach, 1.0f);
+        for (int t = -1; t <= 1; ++t) {
+            const float d = static_cast<float>(t) * reach;
+            g.setColour(layerColour.withAlpha(0.35f));
+            g.drawLine(anchor.x + dir.x * d - normal.x * 2.5f, anchor.y + dir.y * d - normal.y * 2.5f,
+                       anchor.x + dir.x * d + normal.x * 2.5f, anchor.y + dir.y * d + normal.y * 2.5f, 1.0f);
         }
-    };
 
-    auto area = bounds.reduced(18);
-    fill("middle", m_middleSnap, kMiddle, area.removeFromLeft(150), utf8("中层相关"));
-    fill("top", m_topSnap, kTop, area.removeFromLeft(150), utf8("上层相关"));
+        const float corr = (i < placement.edgeCorrelation.size())
+                               ? juce::jlimit(-1.0f, 1.0f, placement.edgeCorrelation[i])
+                               : 0.0f;
+
+        // Zero marker.
+        g.setColour(layerColour.withAlpha(0.75f));
+        g.drawLine(anchor.x - normal.x * 3.5f, anchor.y - normal.y * 3.5f,
+                   anchor.x + normal.x * 3.5f, anchor.y + normal.y * 3.5f, 1.4f);
+
+        if (std::abs(corr) > 0.01f) {
+            g.setColour(correlationColour(corr).withAlpha(0.95f));
+            g.drawLine(anchor.x, anchor.y,
+                       anchor.x + dir.x * corr * reach, anchor.y + dir.y * corr * reach, 3.5f);
+        }
+    }
 }
 
 // ============================================================================
@@ -275,7 +322,7 @@ void PluginEditor::paint(juce::Graphics& g)
     g.fillAll(kBackground);
 
     auto area = getLocalBounds();
-    drawHeader(g, area.removeFromTop(44));
+    drawHeader(g, area.removeFromTop(76));
 
     auto footer = area.removeFromBottom(56);
     auto canvas = area.reduced(12);
@@ -291,9 +338,6 @@ void PluginEditor::paint(juce::Graphics& g)
         case SpaceMode::PolygonRoom: drawPolygonRoom(g, canvas); break;
     }
 
-    if (m_corrMode == CorrelationMode::Table)
-        drawCorrelationTables(g, canvas);
-
     drawReadouts(g, footer);
 }
 
@@ -302,7 +346,7 @@ void PluginEditor::paint(juce::Graphics& g)
 // ============================================================================
 void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float scale,
                              const LayerPlacement& placement, juce::Colour colour,
-                             bool showLabels, bool showRays)
+                             bool showLabels, bool showRays, bool hollowMarkers)
 {
     if (placement.perimeter.empty()) return;
 
@@ -345,7 +389,12 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
 
         juce::Point<float> normal(dir.y / len, -dir.x / len);
         if ((mid - centre).getDotProduct(normal) < 0.0f) normal = -normal;
-        return mid + normal * (corr * 0.22f * len);
+        // Kink mode folds at the midpoint, and with a smaller amount so that a
+        // fully in-phase ring still reads as its base shape (a really in-phase
+        // square must not turn into an octagon).
+        const float amount = (m_corrMode == CorrelationMode::Kink) ? 0.08f : 0.22f;
+        return mid + normal * (corr * amount * len);
+
     };
 
     if (ring.size() >= 3) {
@@ -372,7 +421,9 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
             }
         }
         g.setColour(colour);
-        g.strokePath(path, juce::PathStrokeType(2.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+        g.strokePath(path, juce::PathStrokeType(hollowMarkers ? 1.4f : 2.0f,
+                                               juce::PathStrokeType::mitered,
+                                               juce::PathStrokeType::butt));
     }
 
     // Roof ridge: L-C and C-R are drawn as a yellow dashed ridge, so the roof
@@ -411,7 +462,10 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
         const float dotSize = 4.0f + ch.level * 5.0f;
 
         g.setColour(colour.withAlpha(0.55f + 0.45f * ch.level));
-        g.fillEllipse(p.x - dotSize * 0.5f, p.y - dotSize * 0.5f, dotSize, dotSize);
+        if (hollowMarkers)
+            g.drawEllipse(p.x - dotSize * 0.5f, p.y - dotSize * 0.5f, dotSize, dotSize, 1.4f);
+        else
+            g.fillEllipse(p.x - dotSize * 0.5f, p.y - dotSize * 0.5f, dotSize, dotSize);
 
         if (!showLabels) continue;
 
@@ -430,6 +484,9 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
         g.setColour(kText.withAlpha(0.85f));
         g.drawText(channelLabel(ch), labelArea, juce::Justification::centred, false);
     }
+
+    if (m_corrMode == CorrelationMode::Table)
+        drawCorrelationBars(g, centre, scale, placement, colour, hollowMarkers ? 20.0f : 8.0f);
 
     // LFE is a marker only.
     for (const auto& lfe : placement.extras) {
@@ -451,14 +508,16 @@ void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds
 {
     auto inner = bounds.reduced(28);
     const auto centre = inner.getCentre().toFloat();
-    // The wall half-width equals the full-scale radius, so a channel at 0 dBFS
-    // sits exactly on the wall instead of poking through it (the old 0.707
-    // factor put L/R at 30 deg outside the room once they reached full scale).
-    const float scale = static_cast<float>(std::min(inner.getWidth(), inner.getHeight())) * 0.44f;
-    const float half = scale;
+    // `half` is the half-width of the 0 dBFS contour: every channel's level
+    // contour is a square, so full scale always lands on that square regardless
+    // of azimuth. The walls are drawn just outside it (1.06x) so a full-scale
+    // point never pokes through the room boundary.
+    const float scale = static_cast<float>(std::min(inner.getWidth(), inner.getHeight())) * 0.45f;
+    const float half = scale;                 // half-width of the full-scale contour
+    const float wallHalf = half * 1.06f;      // walls sit just outside it
 
     // Room floor + walls.
-    const juce::Rectangle<float> room(centre.x - half, centre.y - half, half * 2.0f, half * 2.0f);
+    const juce::Rectangle<float> room(centre.x - wallHalf, centre.y - wallHalf, wallHalf * 2.0f, wallHalf * 2.0f);
     g.setColour(kGrid.withAlpha(0.30f));
     g.fillRect(room);
     g.setColour(kAccent);
@@ -471,6 +530,30 @@ void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds
         g.drawLine(room.getX() + t, room.getY(), room.getX() + t, room.getBottom(), 0.7f);
         g.drawLine(room.getX(), room.getY() + t, room.getRight(), room.getY() + t, 0.7f);
     }
+
+    // Level watermarks: every channel's contour is a square, so these two
+    // squares are the only calibration a viewer needs. The outer one is 0 dBFS
+    // (the walls sit just outside it), the inner one is the user's reference
+    // level (-18 or -20 dBFS).
+    const auto squareAt = [&](float halfSide) {
+        return juce::Rectangle<float>(centre.x - halfSide, centre.y - halfSide, halfSide * 2.0f, halfSide * 2.0f);
+    };
+
+    g.setColour(kGrid.withAlpha(0.95f));
+    g.drawRect(squareAt(half), 1.0f);
+    g.setColour(kTextDim.withAlpha(0.45f));
+    g.setFont(juce::FontOptions(9.0f));
+    g.drawText("0 dBFS", juce::Rectangle<float>(centre.x + half - 44.0f, centre.y + half + 2.0f, 44.0f, 11.0f),
+               juce::Justification::centredRight, false);
+
+    const float calNorm = juce::jlimit(0.05f, 1.0f, (60.0f + static_cast<float>(m_calDb)) / 60.0f);
+    const float calHalf = half * calNorm;
+    g.setColour(kGrid.withAlpha(0.75f));
+    g.drawRect(squareAt(calHalf), 0.9f);
+    g.setColour(kTextDim.withAlpha(0.40f));
+    g.drawText(juce::String(m_calDb) + " dBFS",
+               juce::Rectangle<float>(centre.x + calHalf - 44.0f, centre.y + calHalf + 2.0f, 44.0f, 11.0f),
+               juce::Justification::centredRight, false);
 
     // Front wall marker.
     g.setColour(kMiddle.withAlpha(0.25f));
@@ -486,11 +569,14 @@ void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds
     applySmoothing(middle, m_middleSmoothing);
     applySmoothing(top, m_topSmoothing);
 
-    if (auto it = cfg.layers.find("top"); it != cfg.layers.end())
-        drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, top, 0.58f), kTop, true, true);
-
+    // Middle first, top second: in the square room both layers share the same
+    // 45 degree diagonals, so the thinner top ring has to be drawn last or it
+    // would be completely hidden under the middle one at equal levels.
     if (auto it = cfg.layers.find("middle"); it != cfg.layers.end())
         drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, middle, 1.0f), kMiddle, true, true);
+
+    if (auto it = cfg.layers.find("top"); it != cfg.layers.end())
+        drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, top, 1.0f), kTop, true, true, true);
 
     // DMI cross and PSI marker, in the same room coordinates.
     const auto dmiPos = juce::Point<float>(centre.x + middle.dmi.x * half, centre.y - middle.dmi.y * half);

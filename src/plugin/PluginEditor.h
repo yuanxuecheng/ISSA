@@ -45,6 +45,10 @@ private:
     juce::TextButton m_modeButtons[3];
     juce::TextButton m_corrButton;
 
+    // Calibration reference level for the inner watermark square.
+    int m_calDb = -18;
+    juce::TextButton m_calButton;
+
     // Everything the paint code touches lives here, refreshed once per timer
     // tick on the message thread. paint() must never reach into the processor:
     // the audio thread owns that data and mutates it every block.
@@ -68,7 +72,10 @@ private:
 
     void cycleCorrelationMode();
     void syncCorrButton();
-    void drawCorrelationTables(juce::Graphics&, juce::Rectangle<int> bounds);
+    void cycleCalibration();
+    void syncCalButton();
+    void drawCorrelationBars(juce::Graphics&, juce::Point<float> centre, float scale,
+                             const LayerPlacement&, juce::Colour layerColour, float inwardOffset);
 
     void drawHeader(juce::Graphics&, juce::Rectangle<int> bounds);
     void drawReadouts(juce::Graphics&, juce::Rectangle<int> bounds);
@@ -77,7 +84,7 @@ private:
     void drawPolygonRoom(juce::Graphics&, juce::Rectangle<int> bounds);
     void drawLayer(juce::Graphics&, juce::Point<float> centre, float scale,
                    const LayerPlacement&, juce::Colour, bool showLabels,
-                   bool showRays = false);
+                   bool showRays = false, bool hollowMarkers = false);
 
     static juce::Point<float> toScreen(Vec2 v, juce::Point<float> centre, float scale)
     {

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -36,6 +37,12 @@ constexpr float kPi = 3.14159265358979323846f;
 
 float magnitudeOf(const ssa::Vec2& v) {
     return std::sqrt(v.x * v.x + v.y * v.y);
+}
+
+// In the square room the level contours are squares, so the distance that
+// matters is the Chebyshev one: 1.0 means "on the 0 dBFS square".
+float chebyshevOf(const ssa::Vec2& v) {
+    return std::max(std::fabs(v.x), std::fabs(v.y));
 }
 
 // Angle in degrees clockwise from front, derived back from the vector.
@@ -99,10 +106,11 @@ void test_square_room_514() {
     CHECK(placement.perimeter.front().id == "C");
     CHECK_NEAR(angleOf(placement.perimeter.front().pos), 0.0f, 0.5f);
 
-    // Every vertex sits on the same circle when all levels match, i.e. the
-    // roof apex rises exactly as far as the corner channels.
+    // Full scale means "on the 0 dBFS square" for every channel, so the apex
+    // and the corners all sit on the same level contour even though the corner
+    // channels are 1.414 times further from the centre.
     for (const auto& ch : placement.perimeter)
-        CHECK_NEAR(magnitudeOf(ch.pos), 1.0f, 0.001f);
+        CHECK_NEAR(chebyshevOf(ch.pos), 1.0f, 0.001f);
 
     auto* l = findChannel(placement, "L");
     auto* r = findChannel(placement, "R");
@@ -176,16 +184,16 @@ void test_level_and_inset_scaling() {
     auto half = uniformData(middle.channels.size(), 0.5f);
     auto p = ssa::placeLayer(ssa::SpaceMode::SquareRoom, middle, half);
     for (const auto& ch : p.perimeter)
-        CHECK_NEAR(magnitudeOf(ch.pos), 0.5f, 0.001f);
+        CHECK_NEAR(chebyshevOf(ch.pos), 0.5f, 0.001f);
 
     // The top layer is nested inside the room at 58 % of full scale.
     auto full = uniformData(top.channels.size(), 1.0f);
     auto pt = ssa::placeLayer(ssa::SpaceMode::SquareRoom, top, full, 0.58f);
     CHECK(pt.perimeter.size() == 4);
     for (const auto& ch : pt.perimeter)
-        CHECK_NEAR(magnitudeOf(ch.pos), 0.58f, 0.001f);
+        CHECK_NEAR(chebyshevOf(ch.pos), 0.58f, 0.001f);
     for (const auto& n : pt.nominal)
-        CHECK_NEAR(magnitudeOf(n), 0.58f, 0.001f);
+        CHECK_NEAR(chebyshevOf(n), 0.58f, 0.001f);
 }
 
 void test_51_has_no_top_layer() {
@@ -260,10 +268,36 @@ void test_edge_correlation_mapping() {
     }
 }
 
+void test_square_room_714_is_shortened_sides() {
+    printf("  [RUN] test_square_room_714_is_shortened_sides\n");
+
+    auto cfg = ssa::MultichannelRouter::buildDefaultConfig714();
+    const auto& middle = cfg.layers.at("middle");
+    auto data = uniformData(middle.channels.size(), 1.0f);
+
+    auto placement = ssa::placeLayer(ssa::SpaceMode::SquareRoom, middle, data);
+
+    // All channels on the 0 dBFS square: the corners reach 1.414, the 90 degree
+    // side channels only 1.0, which is exactly the 1/sqrt(2) shortening that
+    // makes an all-equal bed render as a perfect square.
+    for (const auto& ch : placement.perimeter)
+        CHECK_NEAR(chebyshevOf(ch.pos), 1.0f, 0.001f);
+
+    auto* r = findChannel(placement, "R");
+    auto* rss = findChannel(placement, "Rss");
+    CHECK(r && rss);
+    if (r && rss) {
+        CHECK_NEAR(magnitudeOf(r->pos), 1.414214f, 0.002f);
+        CHECK_NEAR(magnitudeOf(rss->pos), 1.0f, 0.002f);
+        CHECK_NEAR(angleOf(rss->pos), 90.0f, 0.5f);
+    }
+}
+
 void run_layout_tests() {
     printf("\n[Room Layout Tests]\n");
     test_polygon_slot_angles();
     test_square_room_514();
+    test_square_room_714_is_shortened_sides();
     test_polygon_room_714();
     test_polar_uses_true_azimuth();
     test_level_and_inset_scaling();
