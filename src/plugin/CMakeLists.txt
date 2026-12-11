@@ -31,6 +31,7 @@ target_sources(ImmersiveSSA
     PRIVATE
         PluginProcessor.cpp
         PluginEditor.cpp
+        LeverSwitch.cpp
 )
 
 target_include_directories(ImmersiveSSA

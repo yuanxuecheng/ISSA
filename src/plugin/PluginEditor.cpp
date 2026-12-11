@@ -15,6 +15,16 @@ const juce::Colour kMiddle(0xFF2ED3C6);
 const juce::Colour kTop(0xFFF2994A);
 const juce::Colour kAccent(0xFF3A4356);
 const juce::Colour kRoof(0xFFE8C24A);
+const juce::Colour kPlateHi(0xFF333843);
+const juce::Colour kPlateLo(0xFF1B1E26);
+
+// Header control strip geometry, shared by resized() and drawHeader().
+constexpr int kHeaderHeight = 100;
+constexpr int kSwitchHeight = 72;
+constexpr int kSwitchGap = 8;
+constexpr int kWideSwitch = 104;
+constexpr int kCalSwitch = 76;
+constexpr int kSwitchStripW = kWideSwitch * 2 + kCalSwitch + kSwitchGap * 2;
 
 constexpr float kPi = 3.14159265358979323846f;
 
@@ -56,33 +66,35 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     setResizeLimits(760, 560, 1920, 1200);
 
     const char* names[3] = { "方角房", "极坐标", "多边形" };
-    for (int i = 0; i < 3; ++i) {
-        auto& b = m_modeButtons[i];
-        b.setButtonText(utf8(names[i]));
-        b.setClickingTogglesState(true);
-        b.setRadioGroupId(7001);
-        b.setColour(juce::TextButton::buttonColourId, kPanel);
-        b.setColour(juce::TextButton::buttonOnColourId, kMiddle.withAlpha(0.22f));
-        b.setColour(juce::TextButton::textColourOffId, kTextDim);
-        b.setColour(juce::TextButton::textColourOnId, kMiddle);
-        b.onClick = [this, i] { setSpaceMode(static_cast<SpaceMode>(i)); };
-        addAndMakeVisible(b);
-    }
-    syncModeButtons();
+    juce::StringArray spaceLabels;
+    for (auto* n : names) spaceLabels.add(utf8(n));
+    m_spaceSwitch.configure(spaceLabels, static_cast<int>(m_spaceMode));
+    m_spaceSwitch.onIndexChange([this](int i) { setSpaceMode(static_cast<SpaceMode>(i)); });
+    m_spaceSwitch.setTooltip(utf8("空间形态：方角房 / 极坐标 / 多边形"));
+    addAndMakeVisible(m_spaceSwitch);
 
-    m_corrButton.setButtonText(utf8("相关 · 曲线"));
-    m_corrButton.setColour(juce::TextButton::buttonColourId, kPanel);
-    m_corrButton.setColour(juce::TextButton::textColourOffId, kTextDim);
-    m_corrButton.setTooltip(utf8("切换相邻声道相关性的显示方式：曲线 / 折线 / 表格"));
-    m_corrButton.onClick = [this] { cycleCorrelationMode(); };
-    addAndMakeVisible(m_corrButton);
+    juce::StringArray corrLabels;
+    corrLabels.add(utf8("曲线"));
+    corrLabels.add(utf8("折线"));
+    corrLabels.add(utf8("表格"));
+    m_corrSwitch.configure(corrLabels, static_cast<int>(m_corrMode));
+    m_corrSwitch.onIndexChange([this](int i) {
+        m_corrMode = static_cast<CorrelationMode>(i);
+        repaint();
+    });
+    m_corrSwitch.setTooltip(utf8("相邻声道相关性的呈现方式"));
+    addAndMakeVisible(m_corrSwitch);
 
-    m_calButton.setColour(juce::TextButton::buttonColourId, kPanel);
-    m_calButton.setColour(juce::TextButton::textColourOffId, kTextDim);
-    m_calButton.setTooltip(utf8("校准电平参考线：-18 / -20 dBFS"));
-    m_calButton.onClick = [this] { cycleCalibration(); };
-    addAndMakeVisible(m_calButton);
-    syncCalButton();
+    juce::StringArray calLabels;
+    calLabels.add("-18");
+    calLabels.add("-20");
+    m_calSwitch.configure(calLabels, m_calDb == -18 ? 0 : 1);
+    m_calSwitch.onIndexChange([this](int i) {
+        m_calDb = (i == 0) ? -18 : -20;
+        repaint();
+    });
+    m_calSwitch.setTooltip(utf8("校准电平参考线：左 -18 dBFS，右 -20 dBFS"));
+    addAndMakeVisible(m_calSwitch);
 
     m_configSnap = m_processor.getChannelConfigCopy();
     m_processor.tryGetSnapshot(m_middleSnap, m_topSnap);
@@ -125,25 +137,19 @@ void PluginEditor::setSpaceMode(SpaceMode mode)
 
 void PluginEditor::syncModeButtons()
 {
-    for (int i = 0; i < 3; ++i)
-        m_modeButtons[i].setToggleState(static_cast<int>(m_spaceMode) == i, juce::dontSendNotification);
+    m_spaceSwitch.setIndex(static_cast<int>(m_spaceMode), false);
 }
 
 void PluginEditor::cycleCorrelationMode()
 {
-    switch (m_corrMode) {
-        case CorrelationMode::Curve: m_corrMode = CorrelationMode::Kink; break;
-        case CorrelationMode::Kink:  m_corrMode = CorrelationMode::Table; break;
-        case CorrelationMode::Table: m_corrMode = CorrelationMode::Curve; break;
-    }
+    m_corrMode = static_cast<CorrelationMode>((static_cast<int>(m_corrMode) + 1) % 3);
     syncCorrButton();
     repaint();
 }
 
 void PluginEditor::syncCorrButton()
 {
-    const char* names[3] = { "相关 · 曲线", "相关 · 折线", "相关 · 表格" };
-    m_corrButton.setButtonText(utf8(names[static_cast<int>(m_corrMode)]));
+    m_corrSwitch.setIndex(static_cast<int>(m_corrMode), false);
 }
 
 void PluginEditor::cycleCalibration()
@@ -155,9 +161,7 @@ void PluginEditor::cycleCalibration()
 
 void PluginEditor::syncCalButton()
 {
-    juce::String text = utf8("校准 ") ;
-    text << m_calDb << " dBFS";
-    m_calButton.setButtonText(text);
+    m_calSwitch.setIndex(m_calDb == -18 ? 0 : 1, false);
 }
 
 void PluginEditor::updateSmoothing()
@@ -186,21 +190,17 @@ void PluginEditor::applySmoothing(SpatialData2D& data, const SmoothedLayer& stat
 
 void PluginEditor::resized()
 {
-    auto header = getLocalBounds().removeFromTop(76).reduced(12, 8);
+    // The three controls live together on one panel strip at the top right.
+    auto header = getLocalBounds().removeFromTop(kHeaderHeight);
+    auto strip = juce::Rectangle<int>(header.getRight() - 16 - kSwitchStripW,
+                                      header.getCentreY() - kSwitchHeight / 2,
+                                      kSwitchStripW, kSwitchHeight);
 
-    auto topRow = header.removeFromTop(24);
-    const int buttonWidth = 78;
-    topRow.removeFromRight(8);
-    for (int i = 2; i >= 0; --i) {
-        m_modeButtons[i].setBounds(topRow.removeFromRight(buttonWidth));
-        topRow.removeFromRight(6);
-    }
-
-    auto secondRow = header.removeFromTop(24).withTrimmedTop(8);
-    m_corrButton.setBounds(secondRow.removeFromRight(112));
-
-    auto footer = getLocalBounds().removeFromBottom(56).reduced(16, 16);
-    m_calButton.setBounds(footer.removeFromRight(126).withHeight(24));
+    m_spaceSwitch.setBounds(strip.removeFromLeft(kWideSwitch));
+    strip.removeFromLeft(kSwitchGap);
+    m_corrSwitch.setBounds(strip.removeFromLeft(kWideSwitch));
+    strip.removeFromLeft(kSwitchGap);
+    m_calSwitch.setBounds(strip.removeFromLeft(kCalSwitch));
 }
 
 // ============================================================================
@@ -208,6 +208,38 @@ void PluginEditor::resized()
 // ============================================================================
 void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
+    // Brushed-metal control panel carrying all three lever switches.
+    auto plate = juce::Rectangle<float>(
+        static_cast<float>(bounds.getRight() - 16 - kSwitchStripW - 12),
+        static_cast<float>(bounds.getCentreY() - kSwitchHeight / 2 - 10),
+        static_cast<float>(kSwitchStripW + 24),
+        static_cast<float>(kSwitchHeight + 20));
+
+    juce::ColourGradient metal(kPlateHi, plate.getX(), plate.getY(),
+                               kPlateLo, plate.getX(), plate.getBottom(), false);
+    g.setGradientFill(metal);
+    g.fillRoundedRectangle(plate, 6.0f);
+    g.setColour(juce::Colours::black.withAlpha(0.55f));
+    g.drawRoundedRectangle(plate, 6.0f, 1.2f);
+    g.setColour(juce::Colours::white.withAlpha(0.05f));
+    g.drawLine(plate.getX() + 6.0f, plate.getY() + 1.0f, plate.getRight() - 6.0f, plate.getY() + 1.0f, 1.0f);
+
+    // Four slotted screws, one per corner.
+    const float screwR = 2.6f;
+    const juce::Point<float> screws[4] = {
+        { plate.getX() + 6.0f, plate.getY() + 6.0f },
+        { plate.getRight() - 6.0f, plate.getY() + 6.0f },
+        { plate.getX() + 6.0f, plate.getBottom() - 6.0f },
+        { plate.getRight() - 6.0f, plate.getBottom() - 6.0f }
+    };
+    for (const auto& s : screws) {
+        g.setColour(juce::Colour(0xFF9AA1AC));
+        g.fillEllipse(s.x - screwR, s.y - screwR, screwR * 2.0f, screwR * 2.0f);
+        g.setColour(juce::Colours::black.withAlpha(0.55f));
+        g.drawEllipse(s.x - screwR, s.y - screwR, screwR * 2.0f, screwR * 2.0f, 0.8f);
+        g.drawLine(s.x - screwR * 0.7f, s.y, s.x + screwR * 0.7f, s.y, 0.8f);
+    }
+
     auto area = bounds.removeFromTop(28).reduced(14, 0);
 
     g.setColour(kText);
@@ -219,7 +251,8 @@ void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
     g.setColour(kTextDim);
     g.setFont(juce::FontOptions(11.0f));
     juce::String info = juce::String(cfg.format) + utf8("   ·   ") + juce::String(cfg.channelWeighting);
-    g.drawText(info, area.removeFromLeft(320), juce::Justification::centredLeft, false);
+    const int infoWidth = juce::jmax(0, juce::jmin(320, static_cast<int>(plate.getX()) - area.getX() - 12));
+    g.drawText(info, area.removeFromLeft(infoWidth), juce::Justification::centredLeft, false);
 }
 
 void PluginEditor::drawReadouts(juce::Graphics& g, juce::Rectangle<int> bounds)
@@ -249,7 +282,7 @@ void PluginEditor::drawReadouts(juce::Graphics& g, juce::Rectangle<int> bounds)
     readout << utf8("    上层 SPL ") << dbText(top.totalSPL) << " dB";
     readout << "    DMI " << juce::String(middle.dmi.x, 2) << ", " << juce::String(middle.dmi.y, 2);
     readout << "    PSI " << juce::String(middle.psi.position, 2) << " / w " << juce::String(middle.psi.width, 2);
-    g.drawText(readout, area.withTrimmedRight(120), juce::Justification::centredLeft, false);
+    g.drawText(readout, area, juce::Justification::centredLeft, false);
 }
 
 // ============================================================================
@@ -259,6 +292,34 @@ void PluginEditor::drawReadouts(juce::Graphics& g, juce::Rectangle<int> bounds)
 // the two speakers, just inside the room boundary. The bar grows from zero
 // towards -1 or +1 along the edge, and is coloured by the correlation band, so
 // the room outline itself carries the numbers without any separate list.
+void PluginEditor::drawCorrelationBar(juce::Graphics& g, juce::Point<float> anchor,
+                                      juce::Point<float> along, juce::Point<float> inward,
+                                      float corr, juce::Colour layerColour, float reach)
+{
+    // Static -1..+1 track with ticks, so the bar length is measurable.
+    g.setColour(layerColour.withAlpha(0.22f));
+    g.drawLine(anchor.x - along.x * reach, anchor.y - along.y * reach,
+               anchor.x + along.x * reach, anchor.y + along.y * reach, 1.0f);
+    for (int t = -1; t <= 1; ++t) {
+        const float d = static_cast<float>(t) * reach;
+        g.setColour(layerColour.withAlpha(0.35f));
+        g.drawLine(anchor.x + along.x * d - inward.x * 2.5f, anchor.y + along.y * d - inward.y * 2.5f,
+                   anchor.x + along.x * d + inward.x * 2.5f, anchor.y + along.y * d + inward.y * 2.5f, 1.0f);
+    }
+
+    // Zero marker.
+    g.setColour(layerColour.withAlpha(0.75f));
+    g.drawLine(anchor.x - inward.x * 3.5f, anchor.y - inward.y * 3.5f,
+               anchor.x + inward.x * 3.5f, anchor.y + inward.y * 3.5f, 1.4f);
+
+    const float v = juce::jlimit(-1.0f, 1.0f, corr);
+    if (std::abs(v) > 0.01f) {
+        g.setColour(correlationColour(v).withAlpha(0.95f));
+        g.drawLine(anchor.x, anchor.y,
+                   anchor.x + along.x * v * reach, anchor.y + along.y * v * reach, 3.5f);
+    }
+}
+
 void PluginEditor::drawCorrelationBars(juce::Graphics& g, juce::Point<float> centre, float scale,
                                        const LayerPlacement& placement, juce::Colour layerColour,
                                        float inwardOffset)
@@ -285,32 +346,71 @@ void PluginEditor::drawCorrelationBars(juce::Graphics& g, juce::Point<float> cen
         // Anchor on the chord midpoint, pushed inside the wall.
         const auto anchor = (pa + pb) * 0.5f + normal * inwardOffset;
         const float reach = juce::jlimit(10.0f, 30.0f, len * 0.20f);
+        const float corr = (i < placement.edgeCorrelation.size()) ? placement.edgeCorrelation[i] : 0.0f;
 
-        // Static -1..+1 track with ticks, so the bar length is measurable.
-        g.setColour(layerColour.withAlpha(0.22f));
-        g.drawLine(anchor.x - dir.x * reach, anchor.y - dir.y * reach,
-                   anchor.x + dir.x * reach, anchor.y + dir.y * reach, 1.0f);
-        for (int t = -1; t <= 1; ++t) {
-            const float d = static_cast<float>(t) * reach;
-            g.setColour(layerColour.withAlpha(0.35f));
-            g.drawLine(anchor.x + dir.x * d - normal.x * 2.5f, anchor.y + dir.y * d - normal.y * 2.5f,
-                       anchor.x + dir.x * d + normal.x * 2.5f, anchor.y + dir.y * d + normal.y * 2.5f, 1.0f);
-        }
+        drawCorrelationBar(g, anchor, dir, normal, corr, layerColour, reach);
+    }
+}
 
-        const float corr = (i < placement.edgeCorrelation.size())
-                               ? juce::jlimit(-1.0f, 1.0f, placement.edgeCorrelation[i])
-                               : 0.0f;
+// Square room: the walls never move, so the bars sit against the fixed inner
+// wall at the bearing of each pair. That keeps them in one predictable place
+// while the speaker polygon breathes in and out.
+void PluginEditor::drawWallCorrelationBars(juce::Graphics& g, juce::Point<float> centre, float wallHalf,
+                                           const LayerPlacement& placement, juce::Colour layerColour,
+                                           float inset)
+{
+    const auto& pts = placement.perimeter;
+    const size_t n = pts.size();
+    if (n < 3) return;
 
-        // Zero marker.
-        g.setColour(layerColour.withAlpha(0.75f));
-        g.drawLine(anchor.x - normal.x * 3.5f, anchor.y - normal.y * 3.5f,
-                   anchor.x + normal.x * 3.5f, anchor.y + normal.y * 3.5f, 1.4f);
+    const float wall = wallHalf - inset;
+    const bool haveNominal = placement.nominal.size() == n;
 
-        if (std::abs(corr) > 0.01f) {
-            g.setColour(correlationColour(corr).withAlpha(0.95f));
-            g.drawLine(anchor.x, anchor.y,
-                       anchor.x + dir.x * corr * reach, anchor.y + dir.y * corr * reach, 3.5f);
-        }
+    // Same ring as the outline: C is the roof apex and is not part of it, so
+    // L and R end up as neighbours and get a bar on the front wall too.
+    std::vector<size_t> ring;
+    ring.reserve(n);
+    for (size_t i = 0; i < n; ++i)
+        if (pts[i].id != "C") ring.push_back(i);
+    if (ring.size() < 3) return;
+
+    for (size_t k = 0; k < ring.size(); ++k) {
+        const size_t i = ring[k];
+        const size_t j = ring[(k + 1) % ring.size()];
+
+        // Anchor on the full-scale (nominal) geometry, so the bars stay put
+        // while the live polygon breathes in and out below full scale.
+        const Vec2 a = haveNominal ? placement.nominal[i] : pts[i].pos;
+        const Vec2 b = haveNominal ? placement.nominal[j] : pts[j].pos;
+
+        juce::Point<float> chordDir(b.x - a.x, b.y - a.y);
+        if (chordDir.getDistanceFromOrigin() < 1e-5f) continue;
+        chordDir = chordDir / chordDir.getDistanceFromOrigin();
+
+        // The edge's bearing decides where on the wall the bar belongs.
+        juce::Point<float> chordMid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+        const float s = juce::jmax(std::abs(chordMid.x), std::abs(chordMid.y));
+        if (s < 1e-4f) continue;
+
+        const juce::Point<float> anchor(centre.x + chordMid.x / s * wall,
+                                        centre.y - chordMid.y / s * wall);
+
+        // Bars run along the wall they are pinned to, not along the chord.
+        const bool onHorizontalWall = std::abs(chordMid.x / s) < std::abs(chordMid.y / s);
+        juce::Point<float> along = onHorizontalWall ? juce::Point<float>(1.0f, 0.0f)
+                                                    : juce::Point<float>(0.0f, 1.0f);
+        // Keep +1 pointing the same way as the chord, so the sign still reads
+        // left-to-right along the pair.
+        if (along.getDotProduct(chordDir) < 0.0f) along = -along;
+
+        juce::Point<float> inward(0.0f, 0.0f);
+        if (onHorizontalWall)
+            inward = juce::Point<float>(0.0f, anchor.y < centre.y ? 1.0f : -1.0f);
+        else
+            inward = juce::Point<float>(anchor.x < centre.x ? 1.0f : -1.0f, 0.0f);
+
+        const float corr = (i < placement.edgeCorrelation.size()) ? placement.edgeCorrelation[i] : 0.0f;
+        drawCorrelationBar(g, anchor, along, inward, corr, layerColour, 16.0f);
     }
 }
 
@@ -322,7 +422,7 @@ void PluginEditor::paint(juce::Graphics& g)
     g.fillAll(kBackground);
 
     auto area = getLocalBounds();
-    drawHeader(g, area.removeFromTop(76));
+    drawHeader(g, area.removeFromTop(kHeaderHeight));
 
     auto footer = area.removeFromBottom(56);
     auto canvas = area.reduced(12);
@@ -485,7 +585,7 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
         g.drawText(channelLabel(ch), labelArea, juce::Justification::centred, false);
     }
 
-    if (m_corrMode == CorrelationMode::Table)
+    if (m_corrMode == CorrelationMode::Table && m_spaceMode != SpaceMode::SquareRoom)
         drawCorrelationBars(g, centre, scale, placement, colour, hollowMarkers ? 20.0f : 8.0f);
 
     // LFE is a marker only.
@@ -577,6 +677,18 @@ void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds
 
     if (auto it = cfg.layers.find("top"); it != cfg.layers.end())
         drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, top, 1.0f), kTop, true, true, true);
+
+    // Correlation tables: pinned to the fixed walls. The middle layer's bars sit
+    // in the narrow margin between the 0 dBFS contour and the wall, the top
+    // layer's a little further in, so both stay readable at equal levels.
+    if (m_corrMode == CorrelationMode::Table) {
+        if (auto it = cfg.layers.find("middle"); it != cfg.layers.end())
+            drawWallCorrelationBars(g, centre, wallHalf,
+                                    placeLayer(SpaceMode::SquareRoom, it->second, middle, 1.0f), kMiddle, 6.0f);
+        if (auto it = cfg.layers.find("top"); it != cfg.layers.end())
+            drawWallCorrelationBars(g, centre, wallHalf,
+                                    placeLayer(SpaceMode::SquareRoom, it->second, top, 1.0f), kTop, 24.0f);
+    }
 
     // DMI cross and PSI marker, in the same room coordinates.
     const auto dmiPos = juce::Point<float>(centre.x + middle.dmi.x * half, centre.y - middle.dmi.y * half);

@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
+#include "LeverSwitch.h"
 #include "view/RoomLayout.h"
 
 #include <vector>
@@ -42,12 +43,15 @@ private:
 
     SpaceMode m_spaceMode = SpaceMode::SquareRoom;
     CorrelationMode m_corrMode = CorrelationMode::Curve;
-    juce::TextButton m_modeButtons[3];
-    juce::TextButton m_corrButton;
+
+    // All three controls are vintage lever switches, kept together in one
+    // panel strip in the header.
+    LeverSwitch m_spaceSwitch;
+    LeverSwitch m_corrSwitch;
+    LeverSwitch m_calSwitch;
 
     // Calibration reference level for the inner watermark square.
     int m_calDb = -18;
-    juce::TextButton m_calButton;
 
     // Everything the paint code touches lives here, refreshed once per timer
     // tick on the message thread. paint() must never reach into the processor:
@@ -74,8 +78,18 @@ private:
     void syncCorrButton();
     void cycleCalibration();
     void syncCalButton();
+
     void drawCorrelationBars(juce::Graphics&, juce::Point<float> centre, float scale,
                              const LayerPlacement&, juce::Colour layerColour, float inwardOffset);
+    // Shares the bar drawing between the chord-anchored and wall-anchored
+    // presentations.
+    void drawCorrelationBar(juce::Graphics&, juce::Point<float> anchor, juce::Point<float> along,
+                            juce::Point<float> inward, float corr, juce::Colour layerColour,
+                            float reach);
+    // Square room only: bars hug the fixed inner walls instead of the moving
+    // chord between the two speakers.
+    void drawWallCorrelationBars(juce::Graphics&, juce::Point<float> centre, float wallHalf,
+                                 const LayerPlacement&, juce::Colour layerColour, float inset);
 
     void drawHeader(juce::Graphics&, juce::Rectangle<int> bounds);
     void drawReadouts(juce::Graphics&, juce::Rectangle<int> bounds);
