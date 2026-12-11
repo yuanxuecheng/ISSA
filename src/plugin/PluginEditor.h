@@ -22,6 +22,13 @@ class PluginEditor : public juce::AudioProcessorEditor,
                      private juce::Timer
 {
 public:
+    // How the phase correlation of two neighbouring speakers is presented.
+    enum class CorrelationMode {
+        Curve = 0,  // edge bows along a quadratic curve
+        Kink,       // edge is a straight polyline through a displaced midpoint
+        Table       // edges stay straight, values listed in a table
+    };
+
     explicit PluginEditor(PluginProcessor&);
     ~PluginEditor() override;
 
@@ -34,7 +41,9 @@ private:
     PluginProcessor& m_processor;
 
     SpaceMode m_spaceMode = SpaceMode::SquareRoom;
+    CorrelationMode m_corrMode = CorrelationMode::Curve;
     juce::TextButton m_modeButtons[3];
+    juce::TextButton m_corrButton;
 
     // Everything the paint code touches lives here, refreshed once per timer
     // tick on the message thread. paint() must never reach into the processor:
@@ -56,6 +65,10 @@ private:
 
     void setSpaceMode(SpaceMode mode);
     void syncModeButtons();
+
+    void cycleCorrelationMode();
+    void syncCorrButton();
+    void drawCorrelationTables(juce::Graphics&, juce::Rectangle<int> bounds);
 
     void drawHeader(juce::Graphics&, juce::Rectangle<int> bounds);
     void drawReadouts(juce::Graphics&, juce::Rectangle<int> bounds);

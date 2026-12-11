@@ -59,6 +59,13 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     }
     syncModeButtons();
 
+    m_corrButton.setButtonText(utf8("相关 · 曲线"));
+    m_corrButton.setColour(juce::TextButton::buttonColourId, kPanel);
+    m_corrButton.setColour(juce::TextButton::textColourOffId, kTextDim);
+    m_corrButton.setTooltip(utf8("切换相邻声道相关性的显示方式：曲线 / 折线 / 表格"));
+    m_corrButton.onClick = [this] { cycleCorrelationMode(); };
+    addAndMakeVisible(m_corrButton);
+
     m_configSnap = m_processor.getChannelConfigCopy();
     m_processor.tryGetSnapshot(m_middleSnap, m_topSnap);
 
@@ -104,6 +111,23 @@ void PluginEditor::syncModeButtons()
         m_modeButtons[i].setToggleState(static_cast<int>(m_spaceMode) == i, juce::dontSendNotification);
 }
 
+void PluginEditor::cycleCorrelationMode()
+{
+    switch (m_corrMode) {
+        case CorrelationMode::Curve: m_corrMode = CorrelationMode::Kink; break;
+        case CorrelationMode::Kink:  m_corrMode = CorrelationMode::Table; break;
+        case CorrelationMode::Table: m_corrMode = CorrelationMode::Curve; break;
+    }
+    syncCorrButton();
+    repaint();
+}
+
+void PluginEditor::syncCorrButton()
+{
+    const char* names[3] = { "相关 · 曲线", "相关 · 折线", "相关 · 表格" };
+    m_corrButton.setButtonText(utf8(names[static_cast<int>(m_corrMode)]));
+}
+
 void PluginEditor::updateSmoothing()
 {
     auto step = [](const SpatialData2D& raw, SmoothedLayer& state) {
@@ -138,6 +162,9 @@ void PluginEditor::resized()
         m_modeButtons[i].setBounds(header.removeFromRight(buttonWidth).withHeight(buttonHeight));
         header.removeFromRight(6);
     }
+
+    auto footer = getLocalBounds().removeFromBottom(56).reduced(16, 16);
+    m_corrButton.setBounds(footer.removeFromRight(112).withHeight(24));
 }
 
 // ============================================================================
@@ -186,11 +213,58 @@ void PluginEditor::drawReadouts(juce::Graphics& g, juce::Rectangle<int> bounds)
     readout << utf8("    上层 SPL ") << dbText(top.totalSPL) << " dB";
     readout << "    DMI " << juce::String(middle.dmi.x, 2) << ", " << juce::String(middle.dmi.y, 2);
     readout << "    PSI " << juce::String(middle.psi.position, 2) << " / w " << juce::String(middle.psi.width, 2);
-    g.drawText(readout, area, juce::Justification::centredLeft, false);
+    g.drawText(readout, area.withTrimmedRight(120), juce::Justification::centredLeft, false);
+}
 
-    auto hint = bounds.reduced(16, 6).removeFromRight(150);
-    g.setColour(kTextDim.withAlpha(0.7f));
-    g.drawText(utf8("1 / 2 / 3 切换空间"), hint, juce::Justification::centredRight, false);
+// ============================================================================
+// Correlation table (third presentation of the same numbers)
+// ============================================================================
+void PluginEditor::drawCorrelationTables(juce::Graphics& g, juce::Rectangle<int> bounds)
+{
+    auto fill = [&](const std::string& layerKey, const SpatialData2D& data, juce::Colour colour,
+                    juce::Rectangle<int> box, const juce::String& title) {
+        auto it = m_configSnap.layers.find(layerKey);
+        if (it == m_configSnap.layers.end()) return;
+
+        auto placement = placeLayer(m_spaceMode, it->second, data, 1.0f);
+        const auto& pts = placement.perimeter;
+        if (pts.empty()) return;
+
+        g.setColour(colour);
+        g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+        g.drawText(title, box.removeFromTop(14), juce::Justification::centredLeft, false);
+
+        g.setFont(juce::FontOptions(9.5f));
+        constexpr int rowHeight = 13;
+        for (size_t i = 0; i < pts.size(); ++i) {
+            if (pts[i].id == "C") continue;
+
+            size_t j = (i + 1) % pts.size();
+            size_t guard = 0;
+            while (pts[j].id == "C" && guard++ < pts.size())
+                j = (j + 1) % pts.size();
+
+            if (box.getHeight() < rowHeight) break;
+            auto row = box.removeFromTop(rowHeight);
+
+            const float corr = (i < placement.edgeCorrelation.size())
+                                   ? placement.edgeCorrelation[i]
+                                   : 0.0f;
+
+            g.setColour(colour.withAlpha(0.85f));
+            auto nameArea = row.removeFromLeft(84);
+            g.drawText(juce::String(pts[i].id) + "-" + juce::String(pts[j].id), nameArea,
+                       juce::Justification::centredLeft, false);
+
+            g.setColour(corr < -0.02f ? juce::Colour(0xFFE06C6C)
+                                      : (corr > 0.02f ? colour : kTextDim));
+            g.drawText(juce::String(corr, 2), row, juce::Justification::centredRight, false);
+        }
+    };
+
+    auto area = bounds.reduced(18);
+    fill("middle", m_middleSnap, kMiddle, area.removeFromLeft(150), utf8("中层相关"));
+    fill("top", m_topSnap, kTop, area.removeFromLeft(150), utf8("上层相关"));
 }
 
 // ============================================================================
@@ -216,6 +290,9 @@ void PluginEditor::paint(juce::Graphics& g)
         case SpaceMode::PolarRings:  drawPolarRings(g, canvas); break;
         case SpaceMode::PolygonRoom: drawPolygonRoom(g, canvas); break;
     }
+
+    if (m_corrMode == CorrelationMode::Table)
+        drawCorrelationTables(g, canvas);
 
     drawReadouts(g, footer);
 }
@@ -282,7 +359,17 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
                                    : 0.0f;
             const auto ctrl = bowControl(a, b, corr);
             const auto pb = toScreen(pts[b].pos, centre, scale);
-            path.quadraticTo(ctrl.x, ctrl.y, pb.x, pb.y);
+            // Three ways to show the same number: a smooth bow, a kinked
+            // polyline through the displaced midpoint, or no deformation at all
+            // (the values are listed in a table instead).
+            if (m_corrMode == CorrelationMode::Table) {
+                path.lineTo(pb.x, pb.y);
+            } else if (m_corrMode == CorrelationMode::Kink) {
+                path.lineTo(ctrl.x, ctrl.y);
+                path.lineTo(pb.x, pb.y);
+            } else {
+                path.quadraticTo(ctrl.x, ctrl.y, pb.x, pb.y);
+            }
         }
         g.setColour(colour);
         g.strokePath(path, juce::PathStrokeType(2.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
@@ -309,9 +396,9 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
     }
 
     if (showRays) {
-        // White sight line from the listening position to every speaker, so the
-        // angular position of each channel can be read directly off the axis.
-        g.setColour(juce::Colours::white.withAlpha(0.18f));
+        // White sight line to every speaker, faintly tinted with the layer
+        // colour so the two layers stay distinguishable.
+        g.setColour(juce::Colours::white.interpolatedWith(colour, 0.35f).withAlpha(0.22f));
         for (size_t i = 0; i < n; ++i)
             g.drawLine(juce::Line<float>(centre, toScreen(pts[i].pos, centre, scale)), 0.8f);
     }
