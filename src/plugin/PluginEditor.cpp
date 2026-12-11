@@ -14,6 +14,7 @@ const juce::Colour kTextDim(0xFF6B7688);
 const juce::Colour kMiddle(0xFF2ED3C6);
 const juce::Colour kTop(0xFFF2994A);
 const juce::Colour kAccent(0xFF3A4356);
+const juce::Colour kRoof(0xFFE8C24A);
 
 constexpr float kPi = 3.14159265358979323846f;
 
@@ -28,6 +29,9 @@ juce::String dbText(float db) {
 }
 
 juce::String channelLabel(const PlacedChannel& ch) {
+    // Below -60 dB the number is noise-floor chatter; the channel id alone is
+    // enough, and it keeps the ring from turning into a wall of text.
+    if (ch.spl <= -60.0f) return juce::String(ch.id);
     return juce::String(ch.id) + "  " + dbText(ch.spl);
 }
 
@@ -284,8 +288,8 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
         g.strokePath(path, juce::PathStrokeType(2.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
     }
 
-    // Roof apex: same weight and colour as the ring edges, so L-C, C-R and the
-    // L-R chord read as one continuous closed top.
+    // Roof ridge: L-C and C-R are drawn as a yellow dashed ridge, so the roof
+    // stays readable as a separate idea from the closed ring underneath it.
     if (centreIdx < n) {
         int li = -1;
         int ri = -1;
@@ -295,31 +299,21 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
         }
         if (li >= 0 && ri >= 0) {
             const auto pc = toScreen(pts[centreIdx].pos, centre, scale);
-            g.setColour(colour);
-            g.drawLine(juce::Line<float>(toScreen(pts[static_cast<size_t>(li)].pos, centre, scale), pc), 2.0f);
-            g.drawLine(juce::Line<float>(pc, toScreen(pts[static_cast<size_t>(ri)].pos, centre, scale)), 2.0f);
+            const auto pl = toScreen(pts[static_cast<size_t>(li)].pos, centre, scale);
+            const auto pr = toScreen(pts[static_cast<size_t>(ri)].pos, centre, scale);
+            const float roofDashes[] = { 4.0f, 4.0f };
+            g.setColour(kRoof);
+            g.drawDashedLine(juce::Line<float>(pl, pc), roofDashes, 2, 1.6f);
+            g.drawDashedLine(juce::Line<float>(pc, pr), roofDashes, 2, 1.6f);
         }
     }
 
     if (showRays) {
-        // Sight lines from the listening position to every bed speaker, plus the
-        // L-R front chord. Together they show the angular spread of the bed the
-        // way a goniometer shows the stereo image.
-        g.setColour(colour.withAlpha(0.20f));
+        // White sight line from the listening position to every speaker, so the
+        // angular position of each channel can be read directly off the axis.
+        g.setColour(juce::Colours::white.withAlpha(0.18f));
         for (size_t i = 0; i < n; ++i)
             g.drawLine(juce::Line<float>(centre, toScreen(pts[i].pos, centre, scale)), 0.8f);
-
-        const PlacedChannel* left = nullptr;
-        const PlacedChannel* right = nullptr;
-        for (const auto& ch : pts) {
-            if (ch.id == "L") left = &ch;
-            else if (ch.id == "R") right = &ch;
-        }
-        if (left != nullptr && right != nullptr) {
-            g.setColour(colour.withAlpha(0.60f));
-            g.drawLine(juce::Line<float>(toScreen(left->pos, centre, scale),
-                                         toScreen(right->pos, centre, scale)), 1.4f);
-        }
     }
 
     // Node markers + labels.
@@ -370,8 +364,11 @@ void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds
 {
     auto inner = bounds.reduced(28);
     const auto centre = inner.getCentre().toFloat();
-    const float scale = static_cast<float>(std::min(inner.getWidth(), inner.getHeight())) * 0.60f;
-    const float half = 0.70710678f * scale; // room wall half-width at full scale
+    // The wall half-width equals the full-scale radius, so a channel at 0 dBFS
+    // sits exactly on the wall instead of poking through it (the old 0.707
+    // factor put L/R at 30 deg outside the room once they reached full scale).
+    const float scale = static_cast<float>(std::min(inner.getWidth(), inner.getHeight())) * 0.44f;
+    const float half = scale;
 
     // Room floor + walls.
     const juce::Rectangle<float> room(centre.x - half, centre.y - half, half * 2.0f, half * 2.0f);
@@ -403,7 +400,7 @@ void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds
     applySmoothing(top, m_topSmoothing);
 
     if (auto it = cfg.layers.find("top"); it != cfg.layers.end())
-        drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, top, 0.58f), kTop, true);
+        drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, top, 0.58f), kTop, true, true);
 
     if (auto it = cfg.layers.find("middle"); it != cfg.layers.end())
         drawLayer(g, centre, scale, placeLayer(SpaceMode::SquareRoom, it->second, middle, 1.0f), kMiddle, true, true);
@@ -470,7 +467,7 @@ void PluginEditor::drawPolarRings(juce::Graphics& g, juce::Rectangle<int> bounds
     applySmoothing(top, m_topSmoothing);
 
     if (auto it = cfg.layers.find("top"); it != cfg.layers.end())
-        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolarRings, it->second, top, 1.0f), kTop, true);
+        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolarRings, it->second, top, 1.0f), kTop, true, true);
 
     if (auto it = cfg.layers.find("middle"); it != cfg.layers.end())
         drawLayer(g, centre, radius, placeLayer(SpaceMode::PolarRings, it->second, middle, 1.0f), kMiddle, true, true);
@@ -529,7 +526,7 @@ void PluginEditor::drawPolygonRoom(juce::Graphics& g, juce::Rectangle<int> bound
     applySmoothing(top, m_topSmoothing);
 
     if (topLayer != nullptr)
-        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolygonRoom, *topLayer, top, 1.0f), kTop, true);
+        drawLayer(g, centre, radius, placeLayer(SpaceMode::PolygonRoom, *topLayer, top, 1.0f), kTop, true, true);
 
     if (middleLayer != nullptr)
         drawLayer(g, centre, radius, placeLayer(SpaceMode::PolygonRoom, *middleLayer, middle, 1.0f), kMiddle, true, true);
