@@ -19,12 +19,13 @@ const juce::Colour kPlateHi(0xFF333843);
 const juce::Colour kPlateLo(0xFF1B1E26);
 
 // Header control strip geometry, shared by resized() and drawHeader().
-constexpr int kHeaderHeight = 100;
-constexpr int kSwitchHeight = 72;
-constexpr int kSwitchGap = 8;
-constexpr int kWideSwitch = 104;
-constexpr int kCalSwitch = 76;
-constexpr int kSwitchStripW = kWideSwitch * 2 + kCalSwitch + kSwitchGap * 2;
+constexpr int kHeaderHeight = 86;
+constexpr int kSwitchHeight = 68;
+constexpr int kSwitchGap = 14;
+constexpr int kSpaceBankW = 172;
+constexpr int kCorrBankW = 160;
+constexpr int kCalBankW = 96;
+constexpr int kSwitchStripW = kSpaceBankW + kCorrBankW + kCalBankW + kSwitchGap * 2;
 
 constexpr float kPi = 3.14159265358979323846f;
 
@@ -68,7 +69,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     const char* names[3] = { "方角房", "极坐标", "多边形" };
     juce::StringArray spaceLabels;
     for (auto* n : names) spaceLabels.add(utf8(n));
-    m_spaceSwitch.configure(spaceLabels, static_cast<int>(m_spaceMode));
+    m_spaceSwitch.configure(utf8("空间形态"), spaceLabels, static_cast<int>(m_spaceMode));
     m_spaceSwitch.onIndexChange([this](int i) { setSpaceMode(static_cast<SpaceMode>(i)); });
     m_spaceSwitch.setTooltip(utf8("空间形态：方角房 / 极坐标 / 多边形"));
     addAndMakeVisible(m_spaceSwitch);
@@ -77,7 +78,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     corrLabels.add(utf8("曲线"));
     corrLabels.add(utf8("折线"));
     corrLabels.add(utf8("表格"));
-    m_corrSwitch.configure(corrLabels, static_cast<int>(m_corrMode));
+    m_corrSwitch.configure(utf8("相关性"), corrLabels, static_cast<int>(m_corrMode));
     m_corrSwitch.onIndexChange([this](int i) {
         m_corrMode = static_cast<CorrelationMode>(i);
         repaint();
@@ -88,7 +89,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     juce::StringArray calLabels;
     calLabels.add("-18");
     calLabels.add("-20");
-    m_calSwitch.configure(calLabels, m_calDb == -18 ? 0 : 1);
+    m_calSwitch.configure(utf8("校准 dBFS"), calLabels, m_calDb == -18 ? 0 : 1);
     m_calSwitch.onIndexChange([this](int i) {
         m_calDb = (i == 0) ? -18 : -20;
         repaint();
@@ -196,11 +197,11 @@ void PluginEditor::resized()
                                       header.getCentreY() - kSwitchHeight / 2,
                                       kSwitchStripW, kSwitchHeight);
 
-    m_spaceSwitch.setBounds(strip.removeFromLeft(kWideSwitch));
+    m_spaceSwitch.setBounds(strip.removeFromLeft(kSpaceBankW));
     strip.removeFromLeft(kSwitchGap);
-    m_corrSwitch.setBounds(strip.removeFromLeft(kWideSwitch));
+    m_corrSwitch.setBounds(strip.removeFromLeft(kCorrBankW));
     strip.removeFromLeft(kSwitchGap);
-    m_calSwitch.setBounds(strip.removeFromLeft(kCalSwitch));
+    m_calSwitch.setBounds(strip.removeFromLeft(kCalBankW));
 }
 
 // ============================================================================
@@ -208,29 +209,29 @@ void PluginEditor::resized()
 // ============================================================================
 void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
-    // Brushed-metal control panel carrying all three lever switches.
-    auto plate = juce::Rectangle<float>(
-        static_cast<float>(bounds.getRight() - 16 - kSwitchStripW - 12),
-        static_cast<float>(bounds.getCentreY() - kSwitchHeight / 2 - 10),
-        static_cast<float>(kSwitchStripW + 24),
-        static_cast<float>(kSwitchHeight + 20));
+    // Metal control plate carrying all three button banks.
+    const int plateW = kSwitchStripW + 20;
+    auto plate = juce::Rectangle<float>(static_cast<float>(bounds.getRight() - 12 - plateW),
+                                        static_cast<float>(bounds.getCentreY() - kSwitchHeight / 2 - 6),
+                                        static_cast<float>(plateW),
+                                        static_cast<float>(kSwitchHeight + 12));
 
     juce::ColourGradient metal(kPlateHi, plate.getX(), plate.getY(),
                                kPlateLo, plate.getX(), plate.getBottom(), false);
     g.setGradientFill(metal);
-    g.fillRoundedRectangle(plate, 6.0f);
+    g.fillRoundedRectangle(plate, 5.0f);
     g.setColour(juce::Colours::black.withAlpha(0.55f));
-    g.drawRoundedRectangle(plate, 6.0f, 1.2f);
+    g.drawRoundedRectangle(plate, 5.0f, 1.2f);
     g.setColour(juce::Colours::white.withAlpha(0.05f));
-    g.drawLine(plate.getX() + 6.0f, plate.getY() + 1.0f, plate.getRight() - 6.0f, plate.getY() + 1.0f, 1.0f);
+    g.drawLine(plate.getX() + 5.0f, plate.getY() + 1.0f, plate.getRight() - 5.0f, plate.getY() + 1.0f, 1.0f);
 
     // Four slotted screws, one per corner.
-    const float screwR = 2.6f;
+    const float screwR = 2.4f;
     const juce::Point<float> screws[4] = {
-        { plate.getX() + 6.0f, plate.getY() + 6.0f },
-        { plate.getRight() - 6.0f, plate.getY() + 6.0f },
-        { plate.getX() + 6.0f, plate.getBottom() - 6.0f },
-        { plate.getRight() - 6.0f, plate.getBottom() - 6.0f }
+        { plate.getX() + 5.5f, plate.getY() + 5.5f },
+        { plate.getRight() - 5.5f, plate.getY() + 5.5f },
+        { plate.getX() + 5.5f, plate.getBottom() - 5.5f },
+        { plate.getRight() - 5.5f, plate.getBottom() - 5.5f }
     };
     for (const auto& s : screws) {
         g.setColour(juce::Colour(0xFF9AA1AC));
@@ -240,49 +241,97 @@ void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
         g.drawLine(s.x - screwR * 0.7f, s.y, s.x + screwR * 0.7f, s.y, 0.8f);
     }
 
-    auto area = bounds.removeFromTop(28).reduced(14, 0);
+    // Engraved dividers between the three banks.
+    const float dividerX[2] = {
+        plate.getX() + 10.0f + static_cast<float>(kSpaceBankW) + static_cast<float>(kSwitchGap) * 0.5f,
+        plate.getX() + 10.0f + static_cast<float>(kSpaceBankW + kCorrBankW)
+            + static_cast<float>(kSwitchGap) * 1.5f
+    };
+    for (float x : dividerX) {
+        g.setColour(juce::Colours::black.withAlpha(0.55f));
+        g.drawLine(x, plate.getY() + 8.0f, x, plate.getBottom() - 8.0f, 1.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.05f));
+        g.drawLine(x + 1.0f, plate.getY() + 8.0f, x + 1.0f, plate.getBottom() - 8.0f, 1.0f);
+    }
+
+    // Title block, vertically centred so the header never looks half empty.
+    auto text = bounds.reduced(16, 0).withTrimmedRight(plateW + 20);
+    const auto mid = text.getCentreY();
+    auto titleArea = juce::Rectangle<int>(text.getX(), mid - 22, text.getWidth(), 22);
+    auto infoArea = juce::Rectangle<int>(text.getX(), mid + 1, text.getWidth(), 16);
 
     g.setColour(kText);
-    g.setFont(juce::FontOptions(15.0f, juce::Font::bold));
-    auto titleArea = area.removeFromLeft(140);
+    g.setFont(juce::FontOptions(16.0f, juce::Font::bold));
     g.drawText("IMMERSIVE SSA", titleArea, juce::Justification::centredLeft, false);
 
     const auto& cfg = m_configSnap;
     g.setColour(kTextDim);
-    g.setFont(juce::FontOptions(11.0f));
+    g.setFont(juce::FontOptions(10.5f));
     juce::String info = juce::String(cfg.format) + utf8("   ·   ") + juce::String(cfg.channelWeighting);
-    const int infoWidth = juce::jmax(0, juce::jmin(320, static_cast<int>(plate.getX()) - area.getX() - 12));
-    g.drawText(info, area.removeFromLeft(infoWidth), juce::Justification::centredLeft, false);
+    g.drawText(info, infoArea, juce::Justification::centredLeft, false);
 }
 
-void PluginEditor::drawReadouts(juce::Graphics& g, juce::Rectangle<int> bounds)
+// ============================================================================
+// Simulated LED readout window
+// ============================================================================
+void PluginEditor::drawLedDisplay(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
-    auto area = bounds.reduced(16, 6);
+    const auto r = bounds.toFloat();
+
+    // Recessed black window with a smoked-red tint.
+    g.setColour(juce::Colour(0xFF070404));
+    g.fillRoundedRectangle(r, 4.0f);
+    g.setColour(juce::Colours::black.withAlpha(0.8f));
+    g.drawRoundedRectangle(r, 4.0f, 1.2f);
+    g.setColour(juce::Colours::white.withAlpha(0.03f));
+    g.drawLine(r.getX() + 4.0f, r.getY() + 1.0f, r.getRight() - 4.0f, r.getY() + 1.0f, 1.0f);
+
+    const juce::Colour ledBright(0xFFFF3B2C);
+    const juce::Colour ledDim(0xFF7E2018);
+
+    auto inner = bounds.reduced(14, 5);
+    const int fieldW = inner.getWidth() / 4;
+
+    auto drawField = [&](juce::Rectangle<int> field, juce::Colour legend, const juce::String& caption,
+                         const juce::String& value) {
+        auto capRow = field.removeFromTop(12);
+        // Layer legend as a small lit LED, laid out like a front-panel indicator.
+        if (!legend.isTransparent()) {
+            const auto p = juce::Point<float>(static_cast<float>(capRow.getX()) + 3.0f,
+                                              static_cast<float>(capRow.getCentreY()));
+            g.setColour(legend.withAlpha(0.30f));
+            g.fillEllipse(p.x - 4.0f, p.y - 4.0f, 8.0f, 8.0f);
+            g.setColour(legend);
+            g.fillEllipse(p.x - 2.0f, p.y - 2.0f, 4.0f, 4.0f);
+            capRow.removeFromLeft(11);
+        }
+
+        g.setColour(ledDim);
+        g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+        g.drawText(caption, capRow, juce::Justification::centredLeft, false);
+
+        g.setFont(juce::FontOptions("Consolas", 14.0f, juce::Font::bold));
+        // Bloom pass, then the crisp tube core.
+        g.setColour(ledBright.withAlpha(0.22f));
+        g.drawText(value, field.translated(1, 0), juce::Justification::centredLeft, false);
+        g.setColour(ledBright);
+        g.drawText(value, field, juce::Justification::centredLeft, false);
+    };
+
+    auto f1 = inner.removeFromLeft(fieldW);
+    auto f2 = inner.removeFromLeft(fieldW);
+    auto f3 = inner.removeFromLeft(fieldW);
+    auto f4 = inner;
 
     const auto& middle = m_middleSnap;
     const auto& top = m_topSnap;
 
-    g.setFont(juce::FontOptions(11.0f));
-
-    auto legend = area.removeFromLeft(150);
-    g.setColour(kMiddle);
-    g.fillEllipse(static_cast<float>(legend.getX()), static_cast<float>(legend.getCentreY()) - 3.0f, 6.0f, 6.0f);
-    g.setColour(kText);
-    g.drawText(utf8("中层 Bed"), legend.withTrimmedLeft(12), juce::Justification::centredLeft, false);
-
-    auto legend2 = area.removeFromLeft(150);
-    g.setColour(kTop);
-    g.fillEllipse(static_cast<float>(legend2.getX()), static_cast<float>(legend2.getCentreY()) - 3.0f, 6.0f, 6.0f);
-    g.setColour(kText);
-    g.drawText(utf8("上层 Height"), legend2.withTrimmedLeft(12), juce::Justification::centredLeft, false);
-
-    g.setColour(kTextDim);
-    juce::String readout;
-    readout << utf8("中层 SPL ") << dbText(middle.totalSPL) << " dB";
-    readout << utf8("    上层 SPL ") << dbText(top.totalSPL) << " dB";
-    readout << "    DMI " << juce::String(middle.dmi.x, 2) << ", " << juce::String(middle.dmi.y, 2);
-    readout << "    PSI " << juce::String(middle.psi.position, 2) << " / w " << juce::String(middle.psi.width, 2);
-    g.drawText(readout, area, juce::Justification::centredLeft, false);
+    drawField(f1, kMiddle, utf8("中层 SPL"), dbText(middle.totalSPL) + " dB");
+    drawField(f2, kTop, utf8("上层 SPL"), dbText(top.totalSPL) + " dB");
+    drawField(f3, juce::Colours::transparentBlack, "DMI",
+              juce::String(middle.dmi.x, 2) + " " + juce::String(middle.dmi.y, 2));
+    drawField(f4, juce::Colours::transparentBlack, "PSI",
+              juce::String(middle.psi.position, 2) + " W " + juce::String(middle.psi.width, 2));
 }
 
 // ============================================================================
@@ -424,21 +473,24 @@ void PluginEditor::paint(juce::Graphics& g)
     auto area = getLocalBounds();
     drawHeader(g, area.removeFromTop(kHeaderHeight));
 
-    auto footer = area.removeFromBottom(56);
-    auto canvas = area.reduced(12);
-
+    auto canvas = area.reduced(10);
     g.setColour(kPanel);
     g.fillRoundedRectangle(canvas.toFloat(), 10.0f);
     g.setColour(kGrid);
     g.drawRoundedRectangle(canvas.toFloat(), 10.0f, 1.0f);
 
+    // The LED readout window lives inside the canvas, at its foot, so the
+    // visualisation gets the full height and no separate footer bar is wasted.
+    auto vis = canvas.reduced(10);
+    auto display = vis.removeFromBottom(50);
+
     switch (m_spaceMode) {
-        case SpaceMode::SquareRoom:  drawSquareRoom(g, canvas); break;
-        case SpaceMode::PolarRings:  drawPolarRings(g, canvas); break;
-        case SpaceMode::PolygonRoom: drawPolygonRoom(g, canvas); break;
+        case SpaceMode::SquareRoom:  drawSquareRoom(g, vis); break;
+        case SpaceMode::PolarRings:  drawPolarRings(g, vis); break;
+        case SpaceMode::PolygonRoom: drawPolygonRoom(g, vis); break;
     }
 
-    drawReadouts(g, footer);
+    drawLedDisplay(g, display);
 }
 
 // ============================================================================
@@ -606,13 +658,13 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
 // ============================================================================
 void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
-    auto inner = bounds.reduced(28);
+    auto inner = bounds.reduced(16);
     const auto centre = inner.getCentre().toFloat();
     // `half` is the half-width of the 0 dBFS contour: every channel's level
     // contour is a square, so full scale always lands on that square regardless
     // of azimuth. The walls are drawn just outside it (1.06x) so a full-scale
     // point never pokes through the room boundary.
-    const float scale = static_cast<float>(std::min(inner.getWidth(), inner.getHeight())) * 0.45f;
+    const float scale = static_cast<float>(std::min(inner.getWidth(), inner.getHeight())) * 0.48f;
     const float half = scale;                 // half-width of the full-scale contour
     const float wallHalf = half * 1.06f;      // walls sit just outside it
 

@@ -3,7 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
-#include "LeverSwitch.h"
+#include "PushSwitch.h"
 #include "view/RoomLayout.h"
 
 #include <vector>
@@ -44,11 +44,11 @@ private:
     SpaceMode m_spaceMode = SpaceMode::SquareRoom;
     CorrelationMode m_corrMode = CorrelationMode::Curve;
 
-    // All three controls are vintage lever switches, kept together in one
-    // panel strip in the header.
-    LeverSwitch m_spaceSwitch;
-    LeverSwitch m_corrSwitch;
-    LeverSwitch m_calSwitch;
+    // All three controls are banks of vintage push buttons with LEDs, kept
+    // together in one panel strip in the header.
+    PushSwitch m_spaceSwitch;
+    PushSwitch m_corrSwitch;
+    PushSwitch m_calSwitch;
 
     // Calibration reference level for the inner watermark square.
     int m_calDb = -18;
@@ -93,6 +93,8 @@ private:
 
     void drawHeader(juce::Graphics&, juce::Rectangle<int> bounds);
     void drawReadouts(juce::Graphics&, juce::Rectangle<int> bounds);
+    // Simulated red LED readout window, like the data display of old outboard.
+    void drawLedDisplay(juce::Graphics&, juce::Rectangle<int> bounds);
     void drawSquareRoom(juce::Graphics&, juce::Rectangle<int> bounds);
     void drawPolarRings(juce::Graphics&, juce::Rectangle<int> bounds);
     void drawPolygonRoom(juce::Graphics&, juce::Rectangle<int> bounds);
