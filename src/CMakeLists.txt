@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
-project(ImmersiveSSA VERSION 0.1.0 LANGUAGES CXX)
+# C is enabled even though every source here is C++: JUCE declares its own
+# project(... LANGUAGES C CXX), and with the Ninja generator CMake refuses to
+# generate when a subproject turns on a language the top-level project never
+# enabled ("Missing variable is: CMAKE_C_COMPILE_OBJECT").
+project(ImmersiveSSA VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
