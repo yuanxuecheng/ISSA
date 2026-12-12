@@ -1,8 +1,10 @@
 # ISA macOS 构建指南（VST3 / AU / Standalone）
 
-> 版本：v1.0 ｜ 日期：2026-12-12 ｜ 对应代码：`main` 分支（AU 已进 `FORMATS`）
+> 版本：v1.1 ｜ 日期：2026-12-12 ｜ 对应代码：`main`（AU 已进 `FORMATS`）
 >
-> **边界先说清楚**：Windows 上无法产出 macOS 二进制（需要 Xcode 工具链与 macOS SDK）。本文给的是"在 Mac 上一条命令出包"的完整路径，以及必要的签名/公证步骤。仓库里的构建脚本、CMake 配置和 CI 已经就绪，**但没有在真机 Mac 上编译验证过**——这一步需要你在 Mac 上跑一次。
+> **状态**：GitHub Actions 已跑通全链路（run `48955153863`，`macos-latest` + AppleClang 21 + CMake 4.5.1）：配置 → 通用二元（arm64+x86_64）构建 → 171 项单测 → `auval` 报 **AU VALIDATION SUCCEEDED**（已设为硬门禁）→ 打包上传。**未验证的只剩"装进 Logic / Reaper 跑一遍"**：7.1.4 识别、中文字宽观感、多声道电平读数。
+>
+> Windows 上无法产出 macOS 二进制（需要 Xcode 工具链与 macOS SDK）。本文给"在 Mac 上一条命令出包"的路径，以及签名/公证步骤。
 
 ---
 
@@ -126,7 +128,9 @@ xcrun stapler staple ~/Library/Audio/Plug-Ins/Components/ImmersiveSSA.component
 
 ## 五、用 GitHub Actions 出包（没有 Mac 在手上时）
 
-`.github/workflows/macos-build.yml`：推 `main` 或手动 Run workflow，runner 是 `macos-14`（Apple Silicon），产出 `ImmersiveSSA-macos-universal` 工件，里面三个 zip（vst3 / au / standalone）。
+`.github/workflows/macos-build.yml`：推 `main`（改动 `src/**`、`scripts/**` 或工作流本身）或手动 Run workflow，runner 是 `macos-latest`，产出工件 `ImmersiveSSA-macos-universal`，内含三个 zip（vst3 / au / standalone）。
+
+最近一次成功的运行：[run 48955153863](https://github.com/yuanxuecheng/ISSA/actions/runs/48955153863)，在页面底部的 **Artifacts** 里下载（需登录）。
 
 下载后：
 
@@ -141,12 +145,27 @@ CI 里的产物是 **unsigned**，只适合自己测；对外分发仍走第四�
 
 ---
 
-## 六、还没验证的部分（如实列出）
+## 六、已验证 / 还没验证（如实分开）
 
-1. **没有在真机 Mac 上编译过**：本仓库的 macOS 配置是按 JUCE 8 的 CMake 契约写的，但 GCC/Clang 对代码的具体挑剔（`-Wall -Wextra -Wpedantic` 下可能有新警告）只能在 Mac 上跑一次才知道。首次构建若报错，多半是警告升级为错误或某个强制转换，属小修。
-2. **中文字体观感**：PingFang SC 比 YaHei UI 略宽，面板上的"形状 / 相关性 / 校准电平"和读数窗标签可能需要 1–2 px 的字号微调。这是唯一预期的视觉差异。
-3. **AU 校验未跑过**：`auval` 对宿主兼容性很严格，第一次跑可能报 `Format` 或 `Channel Config` 相关的提示——若报错我再按输出改。
-4. **Standalone 的输入设备权限**：macOS 首次选输入设备会弹麦克风权限。若只在 Reaper 里看总线，不受影响。
+**CI 已验证（run `48955153863`，macOS runner，AppleClang 21 / CMake 4.5.1）**
+
+- CMake 配置成功（Ninja + 通用二元 + 部署目标 11.0）。
+- `ImmersiveSSA_VST3` / `_AU` / `_Standalone` 三个目标在 clang 下编译链接通过（`-Wall -Wextra -Wpedantic` 未中断构建）。
+- `ssa_tests` 在 macOS 上 171 项断言全绿。
+- `auval -v aufx Ssax Imsm` 报 **AU VALIDATION SUCCEEDED**，CI 已把它设成硬门禁（不是"跑了就算过"）。
+- 工件 `ImmersiveSSA-macos-universal` 上传成功，内含 vst3 / au / standalone 三个 zip。
+
+**顺带修掉的两个真问题**（都是 CI 才暴露的）
+
+1. `runs-on: macos-14` 在这个账号上被解析成未启用的 runner 配置，作业 1 秒内取消：`The configuration 'macos-14-arm64-us-default' is not supported`。改用 `macos-latest` 后正常。
+2. 顶层 `project(... LANGUAGES CXX)` 与 JUCE 自己的 `LANGUAGES C CXX` 冲突：Ninja + CMake 4.5 在 generate 阶段直接失败，报 `Missing variable is: CMAKE_C_COMPILE_OBJECT`。顶层加上 C 语言后解决（Windows/VS 一直没暴露这个差异）。
+
+**还没验证**
+
+1. 装进宿主实测：Logic / Reaper 加载、12 声道总线是否识别成 7.1.4、读数与 Windows 是否一致。
+2. PingFang SC 比 YaHei UI 略宽，面板上的中文标题与读数标签可能需要 1–2 px 字号微调。
+3. Standalone 首次选输入设备会弹麦克风权限（不开输入则不影响）。
+4. 签名与公证链路（第四节）只在文档层面写好，没有实际签过。
 
 ---
 

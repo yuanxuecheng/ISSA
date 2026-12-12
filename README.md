@@ -19,7 +19,7 @@
 | `plugin` JUCE VST3 + Standalone | ✅ 可编译、可加载（含内置说明书） |
 | APVTS 参数 / 状态持久化 | ⬜ TODO |
 | EBU Tech 3341 测试矢量验收 | ⬜ TODO |
-| macOS AU | ✅ 构建配置就绪（`FORMATS VST3 AU`，通用二元），未在真机验证 |
+| macOS AU | ✅ CI 已验证（通用二元编译 + 171 断言 + `auval` 通过），未在真机 DAW 实测 |
 | macOS AAX（Pro Tools 唯一入口） | ⬜ TODO（需 Avid 开发者账号 + AAX SDK + PACE 签名） |
 
 单元测试：`ssa_tests` 共 171 项断言全绿（core / router / loudness / ssa / meter / layout）。
