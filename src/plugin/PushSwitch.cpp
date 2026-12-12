@@ -28,6 +28,76 @@ constexpr float kLedTop = kCaptionTop + kCaptionH + 2.0f;
 constexpr float kLedH = 13.0f;
 constexpr float kButtonTop = kLedTop + kLedH + 4.0f;
 
+// Panel glyphs: the shape of the space, or the way the edge is deformed.
+void paintGlyph(juce::Graphics& g, PushSwitch::Glyph glyph, juce::Rectangle<float> area, juce::Colour ink)
+{
+    if (glyph == PushSwitch::Glyph::Text) return;
+
+    g.setColour(ink);
+    const auto c = area.getCentre();
+    const float s = juce::jmin(area.getWidth(), area.getHeight());
+    const float stroke = 1.8f;
+
+    if (glyph == PushSwitch::Glyph::Table) {
+        // A miniature of the correlation head: axis, three ticks, one bar.
+        const float half = s * 0.46f;
+        g.drawLine(c.x - half, c.y, c.x + half, c.y, 1.4f);
+        g.drawLine(c.x, c.y - 4.0f, c.x, c.y + 4.0f, 1.6f);
+        g.drawLine(c.x - half, c.y - 3.0f, c.x - half, c.y + 3.0f, 1.4f);
+        g.drawLine(c.x + half, c.y - 3.0f, c.x + half, c.y + 3.0f, 1.4f);
+        g.drawLine(c.x, c.y, c.x + half * 0.72f, c.y, 3.4f);
+        return;
+    }
+
+    if (glyph == PushSwitch::Glyph::Curve || glyph == PushSwitch::Glyph::Kink) {
+        // Trapezoid standing on its wide edge, with the top edge deformed the
+        // same way the room outline is in that correlation mode.
+        const float halfBottom = s * 0.48f;
+        const float halfTop = s * 0.26f;
+        const float top = c.y - s * 0.34f;
+        const float bottom = c.y + s * 0.34f;
+
+        juce::Path p;
+        p.startNewSubPath(c.x - halfBottom, bottom);
+        p.lineTo(c.x + halfBottom, bottom);
+        p.lineTo(c.x + halfTop, top);
+        if (glyph == PushSwitch::Glyph::Kink) {
+            p.lineTo(c.x, top - 4.0f);      // sharp fold at the midpoint
+        } else {
+            p.quadraticTo(c.x, top - 7.5f, c.x - halfTop, top);  // smooth bow
+        }
+        p.closeSubPath();
+        g.strokePath(p, juce::PathStrokeType(stroke, juce::PathStrokeType::mitered,
+                                             juce::PathStrokeType::butt));
+        return;
+    }
+
+    if (glyph == PushSwitch::Glyph::Circle) {
+        const float r = s * 0.44f;
+        g.drawEllipse(c.x - r, c.y - r, r * 2.0f, r * 2.0f, stroke);
+        return;
+    }
+
+    if (glyph == PushSwitch::Glyph::Hexagon) {
+        const float r = s * 0.48f;
+        juce::Path p;
+        for (int i = 0; i < 6; ++i) {
+            const float a = -juce::MathConstants<float>::halfPi + static_cast<float>(i) * juce::MathConstants<float>::pi / 3.0f;
+            const juce::Point<float> pt(c.x + std::cos(a) * r, c.y + std::sin(a) * r);
+            if (i == 0) p.startNewSubPath(pt);
+            else p.lineTo(pt);
+        }
+        p.closeSubPath();
+        g.strokePath(p, juce::PathStrokeType(stroke, juce::PathStrokeType::mitered,
+                                             juce::PathStrokeType::butt));
+        return;
+    }
+
+    // Square, the default square-room mark.
+    const float half = s * 0.42f;
+    g.drawRect(juce::Rectangle<float>(c.x - half, c.y - half, half * 2.0f, half * 2.0f), stroke);
+}
+
 } // namespace
 
 void PushSwitch::configure(juce::String caption, juce::StringArray labels, int initialIndex)
@@ -36,6 +106,12 @@ void PushSwitch::configure(juce::String caption, juce::StringArray labels, int i
     m_labels = std::move(labels);
     m_index = juce::jlimit(0, juce::jmax(0, m_labels.size() - 1), initialIndex);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    repaint();
+}
+
+void PushSwitch::setGlyphs(std::vector<Glyph> glyphs)
+{
+    m_glyphs = std::move(glyphs);
     repaint();
 }
 
@@ -145,9 +221,18 @@ void PushSwitch::paint(juce::Graphics& g)
         }
 
         // Printed label.
-        g.setColour(on ? kInk : kInkDim);
-        g.setFont(juce::FontOptions(kLabelFont, juce::Font::bold));
-        g.drawText(m_labels[i], b.reduced(2.0f, 0.0f), juce::Justification::centred, false);
+        // Printed label, or its engraved glyph.
+        const bool hasGlyph = i < static_cast<int>(m_glyphs.size()) && m_glyphs[static_cast<size_t>(i)] != Glyph::Text;
+        if (hasGlyph) {
+            auto iconArea = b.reduced(6.0f, 4.0f);
+            const float side = juce::jmin(iconArea.getWidth(), iconArea.getHeight());
+            iconArea = iconArea.withSizeKeepingCentre(side, side);
+            paintGlyph(g, m_glyphs[static_cast<size_t>(i)], iconArea, on ? kInk : kInkDim);
+        } else {
+            g.setColour(on ? kInk : kInkDim);
+            g.setFont(juce::FontOptions(kLabelFont, juce::Font::bold));
+            g.drawText(m_labels[i], b.reduced(2.0f, 0.0f), juce::Justification::centred, false);
+        }
     }
 }
 

@@ -21,21 +21,64 @@ const juce::Colour kPlateLo(0xFF1B1E26);
 // Header control strip geometry, shared by resized() and drawHeader().
 constexpr int kHeaderHeight = 108;
 constexpr int kSwitchHeight = 86;
-constexpr int kSwitchGap = 14;
-constexpr int kSpaceBankW = 234;
-constexpr int kCorrBankW = 208;
-constexpr int kCalBankW = 120;
-constexpr int kSwitchStripW = kSpaceBankW + kCorrBankW + kCalBankW + kSwitchGap * 2;
+constexpr int kSwitchGap = 12;
 constexpr int kPlateInset = 10;
+constexpr int kLedHeight = 50;
 
-// The plate is centred over the visualisation, which itself is centred in the
-// window, so every mode gets its control panel directly overhead.
-juce::Rectangle<float> switchPlateFor(juce::Rectangle<int> bounds)
+// Visualisation area: everything under the header, inside the canvas card, with
+// the LED readout window taken off the foot. The square room (and therefore the
+// control plate) is sized from this rectangle.
+juce::Rectangle<int> visAreaFor(juce::Rectangle<int> editorBounds)
 {
-    const float plateW = static_cast<float>(kSwitchStripW + kPlateInset * 2);
-    return { static_cast<float>(bounds.getCentreX()) - plateW * 0.5f,
-             static_cast<float>(bounds.getCentreY() - kSwitchHeight / 2 - 6),
-             plateW, static_cast<float>(kSwitchHeight + 12) };
+    auto area = editorBounds.withTrimmedTop(kHeaderHeight);
+    auto canvas = area.reduced(10);
+    auto vis = canvas.reduced(10);
+    vis.removeFromBottom(kLedHeight);
+    return vis;
+}
+
+// Wall-to-wall width of the square room, so the control plate can match it.
+float squareRoomSpan(juce::Rectangle<int> visBounds)
+{
+    auto inner = visBounds.reduced(16);
+    const float scale = static_cast<float>(std::min(inner.getWidth(), inner.getHeight())) * 0.48f;
+    return 2.0f * scale * 1.06f;
+}
+
+// Plate plus its three bank rectangles, all derived from the room width. The
+// strip is split 35 / 35 / 30 so the two icon banks stay visually equal.
+struct ControlStrip
+{
+    juce::Rectangle<float> plate;
+    juce::Rectangle<int> space, corr, cal;
+};
+
+ControlStrip controlStripFor(juce::Rectangle<int> editorBounds)
+{
+    auto header = editorBounds.withTrimmedTop(0).withHeight(kHeaderHeight);
+    const float span = squareRoomSpan(visAreaFor(editorBounds));
+    // Matches the room, but stops growing once the caps would look stretched on
+    // a very large window.
+    const float plateW = juce::jlimit(300.0f, 560.0f, span);
+    const auto plate = juce::Rectangle<float>(
+        static_cast<float>(editorBounds.getCentreX()) - plateW * 0.5f,
+        static_cast<float>(header.getCentreY() - kSwitchHeight / 2 - 6),
+        plateW, static_cast<float>(kSwitchHeight + 12));
+
+    auto strip = plate.reduced(static_cast<float>(kPlateInset), 6.0f).toNearestInt();
+    const int usable = strip.getWidth() - kSwitchGap * 2;
+    const int spaceW = juce::roundToInt(static_cast<float>(usable) * 0.35f);
+    const int corrW = spaceW;
+    const int calW = usable - spaceW - corrW;
+
+    ControlStrip s;
+    s.plate = plate;
+    s.space = strip.removeFromLeft(spaceW);
+    strip.removeFromLeft(kSwitchGap);
+    s.corr = strip.removeFromLeft(corrW);
+    strip.removeFromLeft(kSwitchGap);
+    s.cal = strip.removeFromLeft(calW);
+    return s;
 }
 
 constexpr float kPi = 3.14159265358979323846f;
@@ -73,14 +116,16 @@ juce::Colour correlationColour(float c) {
 PluginEditor::PluginEditor(PluginProcessor& p)
     : AudioProcessorEditor(&p), m_processor(p)
 {
-    setSize(980, 700);
+    setSize(760, 680);
     setResizable(true, true);
-    setResizeLimits(900, 620, 1920, 1200);
+    setResizeLimits(720, 600, 1920, 1200);
 
     const char* names[3] = { "方角房", "极坐标", "多边形" };
     juce::StringArray spaceLabels;
     for (auto* n : names) spaceLabels.add(utf8(n));
     m_spaceSwitch.configure(utf8("空间形态"), spaceLabels, static_cast<int>(m_spaceMode));
+    m_spaceSwitch.setGlyphs({ PushSwitch::Glyph::Square, PushSwitch::Glyph::Circle,
+                              PushSwitch::Glyph::Hexagon });
     m_spaceSwitch.onIndexChange([this](int i) { setSpaceMode(static_cast<SpaceMode>(i)); });
     m_spaceSwitch.setTooltip(utf8("空间形态：方角房 / 极坐标 / 多边形"));
     addAndMakeVisible(m_spaceSwitch);
@@ -90,6 +135,8 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     corrLabels.add(utf8("折线"));
     corrLabels.add(utf8("独立"));
     m_corrSwitch.configure(utf8("相关性"), corrLabels, static_cast<int>(m_corrMode));
+    m_corrSwitch.setGlyphs({ PushSwitch::Glyph::Curve, PushSwitch::Glyph::Kink,
+                             PushSwitch::Glyph::Table });
     m_corrSwitch.onIndexChange([this](int i) {
         m_corrMode = static_cast<CorrelationMode>(i);
         repaint();
@@ -202,15 +249,11 @@ void PluginEditor::applySmoothing(SpatialData2D& data, const SmoothedLayer& stat
 
 void PluginEditor::resized()
 {
-    // All three control banks live on one plate hung directly over the room.
-    const auto plate = switchPlateFor(getLocalBounds().removeFromTop(kHeaderHeight));
-    auto strip = plate.reduced(static_cast<float>(kPlateInset), 6.0f).toNearestInt();
-
-    m_spaceSwitch.setBounds(strip.removeFromLeft(kSpaceBankW));
-    strip.removeFromLeft(kSwitchGap);
-    m_corrSwitch.setBounds(strip.removeFromLeft(kCorrBankW));
-    strip.removeFromLeft(kSwitchGap);
-    m_calSwitch.setBounds(strip.removeFromLeft(kCalBankW));
+    // All three control banks live on one plate sized to the room's width.
+    const auto strip = controlStripFor(getLocalBounds());
+    m_spaceSwitch.setBounds(strip.space);
+    m_corrSwitch.setBounds(strip.corr);
+    m_calSwitch.setBounds(strip.cal);
 }
 
 // ============================================================================
@@ -218,8 +261,10 @@ void PluginEditor::resized()
 // ============================================================================
 void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
-    // Metal control plate carrying all three button banks.
-    auto plate = switchPlateFor(bounds);
+    // `bounds` is the whole editor; the plate is derived from the room below it.
+    const auto strip = controlStripFor(bounds);
+    const auto header = bounds.withHeight(kHeaderHeight);
+    auto plate = strip.plate;
 
     juce::ColourGradient metal(kPlateHi, plate.getX(), plate.getY(),
                                kPlateLo, plate.getX(), plate.getBottom(), false);
@@ -248,10 +293,8 @@ void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
 
     // Engraved dividers between the three banks.
     const float dividerX[2] = {
-        plate.getX() + static_cast<float>(kPlateInset) + static_cast<float>(kSpaceBankW)
-            + static_cast<float>(kSwitchGap) * 0.5f,
-        plate.getX() + static_cast<float>(kPlateInset) + static_cast<float>(kSpaceBankW + kCorrBankW)
-            + static_cast<float>(kSwitchGap) * 1.5f
+        static_cast<float>(strip.space.getRight()) + static_cast<float>(kSwitchGap) * 0.5f,
+        static_cast<float>(strip.corr.getRight()) + static_cast<float>(kSwitchGap) * 0.5f
     };
     for (float x : dividerX) {
         g.setColour(juce::Colours::black.withAlpha(0.55f));
@@ -261,13 +304,13 @@ void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
     }
 
     // Title block, flush left and vertically centred in the header.
-    auto text = bounds.reduced(16, 0).withTrimmedRight(bounds.getRight() - static_cast<int>(plate.getX()) + 8);
+    auto text = header.reduced(16, 0).withTrimmedRight(header.getRight() - static_cast<int>(plate.getX()) + 8);
     const auto mid = text.getCentreY();
     auto titleArea = juce::Rectangle<int>(text.getX(), mid - 22, text.getWidth(), 22);
     auto infoArea = juce::Rectangle<int>(text.getX(), mid + 1, text.getWidth(), 16);
 
     g.setColour(kText);
-    g.setFont(juce::FontOptions(16.0f, juce::Font::bold));
+    g.setFont(juce::FontOptions(15.0f, juce::Font::bold));
     g.drawText("IMMERSIVE SSA", titleArea, juce::Justification::centredLeft, false);
 
     const auto& cfg = m_configSnap;
@@ -464,9 +507,9 @@ void PluginEditor::paint(juce::Graphics& g)
     g.fillAll(kBackground);
 
     auto area = getLocalBounds();
-    drawHeader(g, area.removeFromTop(kHeaderHeight));
+    drawHeader(g, area);
 
-    auto canvas = area.reduced(10);
+    auto canvas = area.withTrimmedTop(kHeaderHeight).reduced(10);
     g.setColour(kPanel);
     g.fillRoundedRectangle(canvas.toFloat(), 10.0f);
     g.setColour(kGrid);
@@ -475,7 +518,7 @@ void PluginEditor::paint(juce::Graphics& g)
     // The LED readout window lives inside the canvas, at its foot, so the
     // visualisation gets the full height and no separate footer bar is wasted.
     auto vis = canvas.reduced(10);
-    auto display = vis.removeFromBottom(50);
+    auto display = vis.removeFromBottom(kLedHeight);
 
     switch (m_spaceMode) {
         case SpaceMode::SquareRoom:  drawSquareRoom(g, vis); break;
