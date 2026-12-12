@@ -43,7 +43,9 @@ private:
     PluginProcessor& m_processor;
 
     SpaceMode m_spaceMode = SpaceMode::SquareRoom;
-    CorrelationMode m_corrMode = CorrelationMode::Curve;
+    // Ship in the "独立" presentation: the boundary coefficient heads are the
+    // least ambiguous reading and match how the panel is documented.
+    CorrelationMode m_corrMode = CorrelationMode::Table;
 
     // All three controls are banks of vintage push buttons with LEDs, kept
     // together in one panel strip in the header.
@@ -56,7 +58,7 @@ private:
     HelpPanel m_helpPanel;
 
     // Calibration reference level for the inner watermark square.
-    int m_calDb = -18;
+    int m_calDb = -20;
 
     // Everything the paint code touches lives here, refreshed once per timer
     // tick on the message thread. paint() must never reach into the processor:

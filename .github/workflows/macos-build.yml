@@ -14,7 +14,10 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    # macos-latest is used deliberately: on some accounts the pinned macos-14
+    # label resolves to a runner configuration that is not enabled and the job
+    # is cancelled in under a second ("configuration ... is not supported").
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
