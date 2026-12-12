@@ -40,13 +40,15 @@ jobs:
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 2>&1 | tee configure.log
 
       # Logs on a public repo need a token to download, but annotations are
-      # readable, so surface the tail of the configure log as annotations.
+      # readable, so surface the configure failure as a handful of annotations
+      # (GitHub keeps at most 10 per step, so only the sharp end is printed).
       - name: Configure diagnostics
         if: failure()
         run: |
-          { sw_vers; echo; cmake --version; echo; xcodebuild -version; } || true
-          echo "---- tail of configure.log ----"
-          tail -n 60 configure.log 2>/dev/null | tr -d '\r' | sed 's/%/%25/g' | sed 's/^/::error::/' || true
+          tr -d '\r' < configure.log > cfg.txt || true
+          echo "::error::cmake: $(cmake --version | head -1) / log lines: $(wc -l < cfg.txt)"
+          awk '/CMake Error/{f=1} f{print; c++} c>=6{exit}' cfg.txt | sed 's/%/%25/g' | sed 's/^/::error::/' || true
+          tail -n 2 cfg.txt | sed 's/%/%25/g' | sed 's/^/::error::/' || true
 
       - name: Build
         run: |
