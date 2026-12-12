@@ -221,7 +221,7 @@ void PushSwitch::paint(juce::Graphics& g)
         // Printed label, or its engraved glyph.
         const bool hasGlyph = i < static_cast<int>(m_glyphs.size()) && m_glyphs[static_cast<size_t>(i)] != Glyph::Text;
         if (hasGlyph) {
-            auto iconArea = b.reduced(6.0f, 4.0f);
+            auto iconArea = b.reduced(4.0f, 3.0f);
             const float side = juce::jmin(iconArea.getWidth(), iconArea.getHeight());
             iconArea = iconArea.withSizeKeepingCentre(side, side);
             paintGlyph(g, m_glyphs[static_cast<size_t>(i)], iconArea, on ? kInk : kInkDim);

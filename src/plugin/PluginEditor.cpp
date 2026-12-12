@@ -50,8 +50,12 @@ float squareRoomSpan(juce::Rectangle<int> visBounds)
 struct ControlStrip
 {
     juce::Rectangle<float> plate;
+    juce::Rectangle<float> logo;      // lockup in the plate's top-left corner
     juce::Rectangle<int> space, corr, cal;
 };
+
+// Width reserved inside the plate for the ISA lockup.
+constexpr int kLogoWidth = 96;
 
 ControlStrip controlStripFor(juce::Rectangle<int> editorBounds)
 {
@@ -59,20 +63,24 @@ ControlStrip controlStripFor(juce::Rectangle<int> editorBounds)
     const float span = squareRoomSpan(visAreaFor(editorBounds));
     // Matches the room, but stops growing once the caps would look stretched on
     // a very large window.
-    const float plateW = juce::jlimit(300.0f, 560.0f, span);
+    const float plateW = juce::jlimit(320.0f, 560.0f, span);
     const auto plate = juce::Rectangle<float>(
         static_cast<float>(editorBounds.getCentreX()) - plateW * 0.5f,
         static_cast<float>(header.getCentreY() - kSwitchHeight / 2 - 6),
         plateW, static_cast<float>(kSwitchHeight + 12));
 
     auto strip = plate.reduced(static_cast<float>(kPlateInset), 6.0f).toNearestInt();
+
+    ControlStrip s;
+    s.plate = plate;
+    s.logo = strip.removeFromLeft(kLogoWidth).toFloat();
+    strip.removeFromLeft(kSwitchGap);
+
     const int usable = strip.getWidth() - kSwitchGap * 2;
     const int spaceW = juce::roundToInt(static_cast<float>(usable) * 0.35f);
     const int corrW = spaceW;
     const int calW = usable - spaceW - corrW;
 
-    ControlStrip s;
-    s.plate = plate;
     s.space = strip.removeFromLeft(spaceW);
     strip.removeFromLeft(kSwitchGap);
     s.corr = strip.removeFromLeft(corrW);
@@ -123,7 +131,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     const char* names[3] = { "方角房", "极坐标", "多边形" };
     juce::StringArray spaceLabels;
     for (auto* n : names) spaceLabels.add(utf8(n));
-    m_spaceSwitch.configure(utf8("空间形态"), spaceLabels, static_cast<int>(m_spaceMode));
+    m_spaceSwitch.configure(utf8("形状"), spaceLabels, static_cast<int>(m_spaceMode));
     m_spaceSwitch.setGlyphs({ PushSwitch::Glyph::Square, PushSwitch::Glyph::Circle,
                               PushSwitch::Glyph::Hexagon });
     m_spaceSwitch.onIndexChange([this](int i) { setSpaceMode(static_cast<SpaceMode>(i)); });
@@ -147,7 +155,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     juce::StringArray calLabels;
     calLabels.add("-18");
     calLabels.add("-20");
-    m_calSwitch.configure(utf8("校准 dBFS"), calLabels, m_calDb == -18 ? 0 : 1);
+    m_calSwitch.configure(utf8("校准电平"), calLabels, m_calDb == -18 ? 0 : 1);
     m_calSwitch.onIndexChange([this](int i) {
         m_calDb = (i == 0) ? -18 : -20;
         repaint();
@@ -263,7 +271,6 @@ void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
     // `bounds` is the whole editor; the plate is derived from the room below it.
     const auto strip = controlStripFor(bounds);
-    const auto header = bounds.withHeight(kHeaderHeight);
     auto plate = strip.plate;
 
     juce::ColourGradient metal(kPlateHi, plate.getX(), plate.getY(),
@@ -303,21 +310,29 @@ void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
         g.drawLine(x + 1.0f, plate.getY() + 8.0f, x + 1.0f, plate.getBottom() - 8.0f, 1.0f);
     }
 
-    // Title block, flush left and vertically centred in the header.
-    auto text = header.reduced(16, 0).withTrimmedRight(header.getRight() - static_cast<int>(plate.getX()) + 8);
-    const auto mid = text.getCentreY();
-    auto titleArea = juce::Rectangle<int>(text.getX(), mid - 22, text.getWidth(), 22);
-    auto infoArea = juce::Rectangle<int>(text.getX(), mid + 1, text.getWidth(), 16);
+    // ISA lockup, tucked into the plate's top-left corner: mark, product name,
+    // then the current format underneath.
+    {
+        auto logo = strip.logo.withTrimmedTop(9.0f);
+        auto markRow = logo.removeFromTop(27.0f);
+        g.setColour(kText);
+        g.setFont(juce::FontOptions(22.0f, juce::Font::bold));
+        g.drawText("ISA", markRow, juce::Justification::bottomLeft, false);
 
-    g.setColour(kText);
-    g.setFont(juce::FontOptions(15.0f, juce::Font::bold));
-    g.drawText("IMMERSIVE SSA", titleArea, juce::Justification::centredLeft, false);
+        auto subRow = logo.removeFromTop(12.0f);
+        g.setColour(kTextDim);
+        g.setFont(juce::FontOptions(8.0f));
+        // Fitted, so the long product name always stays on one line.
+        g.drawFittedText(utf8("Immersive Surround Analyser"), subRow.toNearestInt(),
+                         juce::Justification::topLeft, 1, 0.75f);
 
-    const auto& cfg = m_configSnap;
-    g.setColour(kTextDim);
-    g.setFont(juce::FontOptions(10.5f));
-    juce::String info = juce::String(cfg.format) + utf8("   ·   ") + juce::String(cfg.channelWeighting);
-    g.drawText(info, infoArea, juce::Justification::centredLeft, false);
+        auto fmtRow = logo.removeFromTop(11.0f);
+        const auto& cfg = m_configSnap;
+        juce::String info = juce::String(cfg.format) + "  ·  " + juce::String(cfg.channelWeighting);
+        g.setColour(kTextDim.withAlpha(0.65f));
+        g.setFont(juce::FontOptions(7.4f));
+        g.drawFittedText(info, fmtRow.toNearestInt(), juce::Justification::topLeft, 1, 0.7f);
+    }
 }
 
 // ============================================================================
@@ -519,6 +534,10 @@ void PluginEditor::paint(juce::Graphics& g)
     // visualisation gets the full height and no separate footer bar is wasted.
     auto vis = canvas.reduced(10);
     auto display = vis.removeFromBottom(kLedHeight);
+    // The readout strip is only as wide as the room, so it lines up with the
+    // room's walls and the plate above it.
+    const int readoutW = juce::roundToInt(squareRoomSpan(vis));
+    display = display.withSizeKeepingCentre(juce::jmin(display.getWidth(), readoutW), display.getHeight());
 
     switch (m_spaceMode) {
         case SpaceMode::SquareRoom:  drawSquareRoom(g, vis); break;
