@@ -27,8 +27,10 @@ struct SpatialData2D {
     std::vector<SpatialVector2D> channelVectors;
     PhantomSourceIndicator psi;
     DominanceIndicator dmi;
-    float totalLoudness = 0.0f;  // LUFS
-    float totalSPL = 0.0f;       // dB
+    float totalLoudness = -144.0f;  // LUFS
+    // Silence until an engine publishes a block: a layer that is not present in
+    // the current bus (e.g. no top layer on a 5.1 bus) must read -inf, not 0 dB.
+    float totalSPL = -144.0f;       // dB
     // Phase correlation for each phantom pair: key="L-R", value=[-1,1]
     std::map<std::string, float> phaseCorrelations;
 };

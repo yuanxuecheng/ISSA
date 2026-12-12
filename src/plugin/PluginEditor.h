@@ -4,6 +4,7 @@
 
 #include "PluginProcessor.h"
 #include "PushSwitch.h"
+#include "HelpPanel.h"
 #include "view/RoomLayout.h"
 
 #include <vector>
@@ -50,6 +51,10 @@ private:
     PushSwitch m_corrSwitch;
     PushSwitch m_calSwitch;
 
+    // "?" badge under the ISA lockup plus the manual overlay it opens.
+    HelpGlyphButton m_helpButton;
+    HelpPanel m_helpPanel;
+
     // Calibration reference level for the inner watermark square.
     int m_calDb = -18;
 
@@ -73,6 +78,8 @@ private:
 
     void setSpaceMode(SpaceMode mode);
     void syncModeButtons();
+
+    void showHelp(bool shouldShow);
 
     void cycleCorrelationMode();
     void syncCorrButton();

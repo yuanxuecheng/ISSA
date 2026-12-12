@@ -16,12 +16,15 @@
 | `dsp/ssa` 2D 声场分析（向量 / PSI / DMI / 相位相关） | ✅ |
 | `dsp/meter` 电平表引擎（8 种刻度） | ✅ 未接 UI |
 | `dsp/view` 空间映射（三种呈现形态） | ✅ |
-| `plugin` JUCE VST3 + Standalone | ✅ 可编译、可加载 |
+| `plugin` JUCE VST3 + Standalone | ✅ 可编译、可加载（含内置说明书） |
 | APVTS 参数 / 状态持久化 | ⬜ TODO |
 | EBU Tech 3341 测试矢量验收 | ⬜ TODO |
-| macOS AU / AAX | ⬜ TODO |
+| macOS AU | ⬜ TODO（CMake 加一个格式即可，未做） |
+| macOS AAX（Pro Tools 唯一入口） | ⬜ TODO（需 Avid 开发者账号 + AAX SDK + PACE 签名） |
 
-单元测试：`ssa_tests` 共 150 项断言全绿（core / router / loudness / ssa / meter / layout）。
+单元测试：`ssa_tests` 共 171 项断言全绿（core / router / loudness / ssa / meter / layout）。
+
+用户说明书：[`docs/ISA_User_Manual_zh.md`](./docs/ISA_User_Manual_zh.md) —— 四组读数的含义与计算式、三形态/三相关性、校准电平、声道映射、已知限制、macOS / Pro Tools 格式评估。插件面板 ISA 标识下方的 `?` 按钮可在应用内直接打开同一份内容。
 
 ## 三种呈现形态
 
@@ -73,6 +76,7 @@ $cm = "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonE
 
 全部在 [`docs/`](./docs/README.md)，入口是 [docs/README.md](./docs/README.md)：
 
+- `ISA_User_Manual_zh.md` — 用户说明书（读数公式、三形态、校准电平、格式评估）
 - `Immersive_SSA_architecture_Design.md` — 架构与模块清单（现行 v1.1）
 - `Immersive_SSA_GUI_Visual_Strategy_v2.0.md` — 三种空间形态的视觉规范
 - `Immersive_SSA_Verification.md` — 已验/待验清单与验收标准

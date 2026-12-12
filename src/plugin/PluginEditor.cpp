@@ -180,6 +180,14 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     m_calSwitch.setTooltip(utf8("校准电平参考线：左 -18 dBFS，右 -20 dBFS"));
     addAndMakeVisible(m_calSwitch);
 
+    // Manual: a small badge under the ISA mark opens a full-editor overlay.
+    m_helpButton.onClick = [this] { showHelp(true); };
+    addAndMakeVisible(m_helpButton);
+
+    m_helpPanel.setVisible(false);
+    m_helpPanel.onClose = [this] { showHelp(false); };
+    addChildComponent(m_helpPanel);
+
     m_configSnap = m_processor.getChannelConfigCopy();
     m_processor.tryGetSnapshot(m_middleSnap, m_topSnap);
 
@@ -279,6 +287,30 @@ void PluginEditor::resized()
     m_spaceSwitch.setBounds(strip.space);
     m_corrSwitch.setBounds(strip.corr);
     m_calSwitch.setBounds(strip.cal);
+
+    // The badge sits in the empty right half of the product-name lines, hard
+    // against the bottom of the logo column, so it adds no width and no row.
+    constexpr int badge = 16;
+    auto logo = strip.logo.toNearestInt();
+    m_helpButton.setBounds(logo.getRight() - badge - 2,
+                           logo.getBottom() - badge - 1, badge, badge);
+
+    m_helpPanel.setBounds(getLocalBounds());
+}
+
+void PluginEditor::showHelp(bool shouldShow)
+{
+    m_helpPanel.setVisible(shouldShow);
+    if (shouldShow)
+    {
+        m_helpPanel.setBounds(getLocalBounds());
+        m_helpPanel.toFront(true);
+        m_helpPanel.grabFocus();
+    }
+    else
+    {
+        grabKeyboardFocus();
+    }
 }
 
 // ============================================================================

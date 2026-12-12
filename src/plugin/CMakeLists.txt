@@ -32,6 +32,7 @@ target_sources(ImmersiveSSA
         PluginProcessor.cpp
         PluginEditor.cpp
         PushSwitch.cpp
+        HelpPanel.cpp
 )
 
 target_include_directories(ImmersiveSSA

@@ -1,9 +1,10 @@
 # 文档索引
 
-> 最后同步：2026-12-08（与代码 `8dd421e` 之后的工作树一致）
+> 最后同步：2026-12-12（与代码 `d5704e9` 之后的工作树一致：说明书 + 问号按钮）
 
 | 文档 | 讲什么 | 状态 |
 |------|--------|------|
+| [ISA_User_Manual_zh.md](./ISA_User_Manual_zh.md) | **用户说明书**：四组读数的含义与计算式、三形态/三相关性、校准电平、声道映射、已知限制、macOS/Pro Tools 格式评估 | ✅ 现行 v0.9 |
 | [Immersive_SSA_architecture_Design.md](./Immersive_SSA_architecture_Design.md) | 架构、模块清单、数据结构、总线映射、决策记录 | ✅ 现行 v1.1 |
 | [Immersive_SSA_GUI_Visual_Strategy_v2.0.md](./Immersive_SSA_GUI_Visual_Strategy_v2.0.md) | 三种空间形态的几何/配色/交互规范 | ✅ 现行 v2.0 |
 | [Immersive_SSA_Verification.md](./Immersive_SSA_Verification.md) | 已验 / 待验清单、验收标准、工具链 | ✅ 现行 v1.1 |
@@ -14,9 +15,9 @@
 
 ## 三句话现状
 
-1. DSP 内核（core / router / loudness / ssa / meter / view）完成，150 项断言全绿。
-2. 插件（VST3 + Standalone）可编译可加载，界面为"单空间 + 三形态页签"，中上层异色叠加。
-3. 缺口：APVTS 参数与持久化、电平表/响度读数上屏、EBU 3341 矢量验收、3D（交给 Luminous）。
+1. DSP 内核（core / router / loudness / ssa / meter / view）完成，171 项断言全绿。
+2. 插件（VST3 + Standalone）可编译可加载，界面为"单空间 + 三形态页签"，中上层异色叠加；面板内含 ISA 标识与"?"说明书面板。
+3. 缺口：APVTS 参数与持久化、电平表/响度读数上屏、EBU 3341 矢量验收、3D（交给 Luminous）、macOS AAX。
 
 ## 文档维护约定
 
