@@ -50,23 +50,20 @@ void paintGlyph(juce::Graphics& g, PushSwitch::Glyph glyph, juce::Rectangle<floa
     }
 
     if (glyph == PushSwitch::Glyph::Curve || glyph == PushSwitch::Glyph::Kink) {
-        // Trapezoid standing on its wide edge, with the top edge deformed the
-        // same way the room outline is in that correlation mode.
-        const float halfBottom = s * 0.48f;
-        const float halfTop = s * 0.26f;
-        const float top = c.y - s * 0.34f;
-        const float bottom = c.y + s * 0.34f;
+        // One edge only: a single line arching upward, smooth for the curve
+        // mode and folded at its midpoint for the kink mode.
+        const float half = s * 0.44f;
+        const float base = c.y + s * 0.14f;
+        const float lift = s * 0.34f;
 
         juce::Path p;
-        p.startNewSubPath(c.x - halfBottom, bottom);
-        p.lineTo(c.x + halfBottom, bottom);
-        p.lineTo(c.x + halfTop, top);
+        p.startNewSubPath(c.x - half, base);
         if (glyph == PushSwitch::Glyph::Kink) {
-            p.lineTo(c.x, top - 4.0f);      // sharp fold at the midpoint
+            p.lineTo(c.x, base - lift);
         } else {
-            p.quadraticTo(c.x, top - 7.5f, c.x - halfTop, top);  // smooth bow
+            p.quadraticTo(c.x, base - lift * 1.9f, c.x + half, base);
         }
-        p.closeSubPath();
+        p.lineTo(c.x + half, base);
         g.strokePath(p, juce::PathStrokeType(stroke, juce::PathStrokeType::mitered,
                                              juce::PathStrokeType::butt));
         return;
