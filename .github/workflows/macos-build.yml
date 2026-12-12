@@ -60,8 +60,16 @@ jobs:
 
       - name: AU validation
         run: |
-          auval -v aufx Ssax Imsm 2>&1 | tee auval.log || echo "auval reported problems (see log)"
-          tail -n 40 auval.log
+          set -o pipefail
+          auval -v aufx Ssax Imsm 2>&1 | tee auval.log
+          # auval prints a final verdict line; treat anything else as a failure
+          # so the job cannot report green while the AU is rejected by Logic.
+          grep -q "AU VALIDATION SUCCEEDED" auval.log
+
+      - name: AU diagnostics
+        if: failure()
+        run: |
+          tr -d '\r' < auval.log 2>/dev/null | grep -n -i "fail\|error\|not supported\|channel" | head -n 6 | sed 's/%/%25/g' | sed 's/^/::error::/' || true
 
       - name: Package
         run: |
