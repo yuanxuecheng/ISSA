@@ -19,13 +19,24 @@ const juce::Colour kPlateHi(0xFF333843);
 const juce::Colour kPlateLo(0xFF1B1E26);
 
 // Header control strip geometry, shared by resized() and drawHeader().
-constexpr int kHeaderHeight = 86;
-constexpr int kSwitchHeight = 68;
+constexpr int kHeaderHeight = 108;
+constexpr int kSwitchHeight = 86;
 constexpr int kSwitchGap = 14;
-constexpr int kSpaceBankW = 172;
-constexpr int kCorrBankW = 160;
-constexpr int kCalBankW = 96;
+constexpr int kSpaceBankW = 234;
+constexpr int kCorrBankW = 208;
+constexpr int kCalBankW = 120;
 constexpr int kSwitchStripW = kSpaceBankW + kCorrBankW + kCalBankW + kSwitchGap * 2;
+constexpr int kPlateInset = 10;
+
+// The plate is centred over the visualisation, which itself is centred in the
+// window, so every mode gets its control panel directly overhead.
+juce::Rectangle<float> switchPlateFor(juce::Rectangle<int> bounds)
+{
+    const float plateW = static_cast<float>(kSwitchStripW + kPlateInset * 2);
+    return { static_cast<float>(bounds.getCentreX()) - plateW * 0.5f,
+             static_cast<float>(bounds.getCentreY() - kSwitchHeight / 2 - 6),
+             plateW, static_cast<float>(kSwitchHeight + 12) };
+}
 
 constexpr float kPi = 3.14159265358979323846f;
 
@@ -64,7 +75,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
 {
     setSize(980, 700);
     setResizable(true, true);
-    setResizeLimits(760, 560, 1920, 1200);
+    setResizeLimits(900, 620, 1920, 1200);
 
     const char* names[3] = { "方角房", "极坐标", "多边形" };
     juce::StringArray spaceLabels;
@@ -77,7 +88,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     juce::StringArray corrLabels;
     corrLabels.add(utf8("曲线"));
     corrLabels.add(utf8("折线"));
-    corrLabels.add(utf8("表格"));
+    corrLabels.add(utf8("独立"));
     m_corrSwitch.configure(utf8("相关性"), corrLabels, static_cast<int>(m_corrMode));
     m_corrSwitch.onIndexChange([this](int i) {
         m_corrMode = static_cast<CorrelationMode>(i);
@@ -191,11 +202,9 @@ void PluginEditor::applySmoothing(SpatialData2D& data, const SmoothedLayer& stat
 
 void PluginEditor::resized()
 {
-    // The three controls live together on one panel strip at the top right.
-    auto header = getLocalBounds().removeFromTop(kHeaderHeight);
-    auto strip = juce::Rectangle<int>(header.getRight() - 16 - kSwitchStripW,
-                                      header.getCentreY() - kSwitchHeight / 2,
-                                      kSwitchStripW, kSwitchHeight);
+    // All three control banks live on one plate hung directly over the room.
+    const auto plate = switchPlateFor(getLocalBounds().removeFromTop(kHeaderHeight));
+    auto strip = plate.reduced(static_cast<float>(kPlateInset), 6.0f).toNearestInt();
 
     m_spaceSwitch.setBounds(strip.removeFromLeft(kSpaceBankW));
     strip.removeFromLeft(kSwitchGap);
@@ -210,11 +219,7 @@ void PluginEditor::resized()
 void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
     // Metal control plate carrying all three button banks.
-    const int plateW = kSwitchStripW + 20;
-    auto plate = juce::Rectangle<float>(static_cast<float>(bounds.getRight() - 12 - plateW),
-                                        static_cast<float>(bounds.getCentreY() - kSwitchHeight / 2 - 6),
-                                        static_cast<float>(plateW),
-                                        static_cast<float>(kSwitchHeight + 12));
+    auto plate = switchPlateFor(bounds);
 
     juce::ColourGradient metal(kPlateHi, plate.getX(), plate.getY(),
                                kPlateLo, plate.getX(), plate.getBottom(), false);
@@ -243,8 +248,9 @@ void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
 
     // Engraved dividers between the three banks.
     const float dividerX[2] = {
-        plate.getX() + 10.0f + static_cast<float>(kSpaceBankW) + static_cast<float>(kSwitchGap) * 0.5f,
-        plate.getX() + 10.0f + static_cast<float>(kSpaceBankW + kCorrBankW)
+        plate.getX() + static_cast<float>(kPlateInset) + static_cast<float>(kSpaceBankW)
+            + static_cast<float>(kSwitchGap) * 0.5f,
+        plate.getX() + static_cast<float>(kPlateInset) + static_cast<float>(kSpaceBankW + kCorrBankW)
             + static_cast<float>(kSwitchGap) * 1.5f
     };
     for (float x : dividerX) {
@@ -254,8 +260,8 @@ void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
         g.drawLine(x + 1.0f, plate.getY() + 8.0f, x + 1.0f, plate.getBottom() - 8.0f, 1.0f);
     }
 
-    // Title block, vertically centred so the header never looks half empty.
-    auto text = bounds.reduced(16, 0).withTrimmedRight(plateW + 20);
+    // Title block, flush left and vertically centred in the header.
+    auto text = bounds.reduced(16, 0).withTrimmedRight(bounds.getRight() - static_cast<int>(plate.getX()) + 8);
     const auto mid = text.getCentreY();
     auto titleArea = juce::Rectangle<int>(text.getX(), mid - 22, text.getWidth(), 22);
     auto infoArea = juce::Rectangle<int>(text.getX(), mid + 1, text.getWidth(), 16);
@@ -369,50 +375,18 @@ void PluginEditor::drawCorrelationBar(juce::Graphics& g, juce::Point<float> anch
     }
 }
 
-void PluginEditor::drawCorrelationBars(juce::Graphics& g, juce::Point<float> centre, float scale,
-                                       const LayerPlacement& placement, juce::Colour layerColour,
-                                       float inwardOffset)
+// "独立" mode heads: pinned to the fixed boundary of the current space, at the
+// bearing of each neighbouring pair, so they never ride on the moving polygon.
+// +1 always points right on horizontal walls and up on vertical ones.
+void PluginEditor::drawBoundaryCorrelationBars(juce::Graphics& g, juce::Point<float> centre,
+                                               float scale, const LayerPlacement& placement,
+                                               juce::Colour layerColour, float inset,
+                                               SpaceMode mode, float squareWallHalf, float polarRadius)
 {
     const auto& pts = placement.perimeter;
     const size_t n = pts.size();
     if (n < 3) return;
 
-    for (size_t i = 0; i < n; ++i) {
-        const size_t j = (i + 1) % n;
-        // The centre channel is the roof apex, not a corner of the closed room.
-        if (pts[i].id == "C" || pts[j].id == "C") continue;
-
-        const auto pa = toScreen(pts[i].pos, centre, scale);
-        const auto pb = toScreen(pts[j].pos, centre, scale);
-        juce::Point<float> dir = pb - pa;
-        const float len = dir.getDistanceFromOrigin();
-        if (len < 10.0f) continue;
-        dir /= len;
-
-        juce::Point<float> normal(dir.y, -dir.x);
-        if ((pa - centre).getDotProduct(normal) < 0.0f) normal = -normal;
-
-        // Anchor on the chord midpoint, pushed inside the wall.
-        const auto anchor = (pa + pb) * 0.5f + normal * inwardOffset;
-        const float reach = juce::jlimit(10.0f, 30.0f, len * 0.20f);
-        const float corr = (i < placement.edgeCorrelation.size()) ? placement.edgeCorrelation[i] : 0.0f;
-
-        drawCorrelationBar(g, anchor, dir, normal, corr, layerColour, reach);
-    }
-}
-
-// Square room: the walls never move, so the bars sit against the fixed inner
-// wall at the bearing of each pair. That keeps them in one predictable place
-// while the speaker polygon breathes in and out.
-void PluginEditor::drawWallCorrelationBars(juce::Graphics& g, juce::Point<float> centre, float wallHalf,
-                                           const LayerPlacement& placement, juce::Colour layerColour,
-                                           float inset)
-{
-    const auto& pts = placement.perimeter;
-    const size_t n = pts.size();
-    if (n < 3) return;
-
-    const float wall = wallHalf - inset;
     const bool haveNominal = placement.nominal.size() == n;
 
     // Same ring as the outline: C is the roof apex and is not part of it, so
@@ -427,39 +401,58 @@ void PluginEditor::drawWallCorrelationBars(juce::Graphics& g, juce::Point<float>
         const size_t i = ring[k];
         const size_t j = ring[(k + 1) % ring.size()];
 
-        // Anchor on the full-scale (nominal) geometry, so the bars stay put
-        // while the live polygon breathes in and out below full scale.
         const Vec2 a = haveNominal ? placement.nominal[i] : pts[i].pos;
         const Vec2 b = haveNominal ? placement.nominal[j] : pts[j].pos;
 
         juce::Point<float> chordDir(b.x - a.x, b.y - a.y);
-        if (chordDir.getDistanceFromOrigin() < 1e-5f) continue;
-        chordDir = chordDir / chordDir.getDistanceFromOrigin();
+        const float chordLen = chordDir.getDistanceFromOrigin();
+        if (chordLen < 1e-5f) continue;
+        chordDir /= chordLen;
 
-        // The edge's bearing decides where on the wall the bar belongs.
-        juce::Point<float> chordMid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
-        const float s = juce::jmax(std::abs(chordMid.x), std::abs(chordMid.y));
-        if (s < 1e-4f) continue;
+        const juce::Point<float> mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+        if (mid.getDistanceFromOrigin() < 1e-4f) continue;
 
-        const juce::Point<float> anchor(centre.x + chordMid.x / s * wall,
-                                        centre.y - chordMid.y / s * wall);
+        // Point on the fixed boundary, in screen space.
+        juce::Point<float> anchor(centre);
+        juce::Point<float> inward(-1.0f, 0.0f);
+        switch (mode) {
+            case SpaceMode::SquareRoom: {
+                const float s = juce::jmax(std::abs(mid.x), std::abs(mid.y));
+                anchor = juce::Point<float>(centre.x + mid.x / s * squareWallHalf,
+                                            centre.y - mid.y / s * squareWallHalf);
+                const bool onHorizontalWall = std::abs(mid.x / s) < std::abs(mid.y / s);
+                inward = onHorizontalWall
+                             ? juce::Point<float>(0.0f, anchor.y < centre.y ? 1.0f : -1.0f)
+                             : juce::Point<float>(anchor.x < centre.x ? 1.0f : -1.0f, 0.0f);
+                break;
+            }
+            case SpaceMode::PolarRings: {
+                const float r = mid.getDistanceFromOrigin();
+                anchor = juce::Point<float>(centre.x + mid.x / r * polarRadius,
+                                            centre.y - mid.y / r * polarRadius);
+                inward = juce::Point<float>(-mid.x / r, mid.y / r);
+                break;
+            }
+            case SpaceMode::PolygonRoom:
+            default:
+                anchor = juce::Point<float>(centre.x + mid.x * scale, centre.y - mid.y * scale);
+                inward = juce::Point<float>(-mid.x / mid.getDistanceFromOrigin(),
+                                            mid.y / mid.getDistanceFromOrigin());
+                break;
+        }
 
-        // Bars run along the wall they are pinned to, not along the chord.
-        const bool onHorizontalWall = std::abs(chordMid.x / s) < std::abs(chordMid.y / s);
-        juce::Point<float> along = onHorizontalWall ? juce::Point<float>(1.0f, 0.0f)
-                                                    : juce::Point<float>(0.0f, 1.0f);
-        // Keep +1 pointing the same way as the chord, so the sign still reads
-        // left-to-right along the pair.
-        if (along.getDotProduct(chordDir) < 0.0f) along = -along;
+        anchor += inward * inset;
 
-        juce::Point<float> inward(0.0f, 0.0f);
-        if (onHorizontalWall)
-            inward = juce::Point<float>(0.0f, anchor.y < centre.y ? 1.0f : -1.0f);
+        // Along the boundary: horizontal-ish bars read +1 to the right,
+        // vertical-ish bars read +1 upwards.
+        juce::Point<float> along = chordDir;
+        if (std::abs(along.x) >= std::abs(along.y))
+            along = juce::Point<float>(std::abs(along.x), 0.0f);
         else
-            inward = juce::Point<float>(anchor.x < centre.x ? 1.0f : -1.0f, 0.0f);
+            along = juce::Point<float>(0.0f, -std::abs(along.y));
 
         const float corr = (i < placement.edgeCorrelation.size()) ? placement.edgeCorrelation[i] : 0.0f;
-        drawCorrelationBar(g, anchor, along, inward, corr, layerColour, 16.0f);
+        drawCorrelationBar(g, anchor, along, inward, corr, layerColour, 32.0f);
     }
 }
 
@@ -637,9 +630,6 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
         g.drawText(channelLabel(ch), labelArea, juce::Justification::centred, false);
     }
 
-    if (m_corrMode == CorrelationMode::Table && m_spaceMode != SpaceMode::SquareRoom)
-        drawCorrelationBars(g, centre, scale, placement, colour, hollowMarkers ? 20.0f : 8.0f);
-
     // LFE is a marker only.
     for (const auto& lfe : placement.extras) {
         const auto p = toScreen(lfe.pos, centre, scale);
@@ -735,11 +725,13 @@ void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds
     // layer's a little further in, so both stay readable at equal levels.
     if (m_corrMode == CorrelationMode::Table) {
         if (auto it = cfg.layers.find("middle"); it != cfg.layers.end())
-            drawWallCorrelationBars(g, centre, wallHalf,
-                                    placeLayer(SpaceMode::SquareRoom, it->second, middle, 1.0f), kMiddle, 6.0f);
+            drawBoundaryCorrelationBars(g, centre, scale,
+                                        placeLayer(SpaceMode::SquareRoom, it->second, middle, 1.0f),
+                                        kMiddle, 6.0f, SpaceMode::SquareRoom, wallHalf, scale);
         if (auto it = cfg.layers.find("top"); it != cfg.layers.end())
-            drawWallCorrelationBars(g, centre, wallHalf,
-                                    placeLayer(SpaceMode::SquareRoom, it->second, top, 1.0f), kTop, 24.0f);
+            drawBoundaryCorrelationBars(g, centre, scale,
+                                        placeLayer(SpaceMode::SquareRoom, it->second, top, 1.0f),
+                                        kTop, 24.0f, SpaceMode::SquareRoom, wallHalf, scale);
     }
 
     // DMI cross and PSI marker, in the same room coordinates.
@@ -809,6 +801,18 @@ void PluginEditor::drawPolarRings(juce::Graphics& g, juce::Rectangle<int> bounds
     if (auto it = cfg.layers.find("middle"); it != cfg.layers.end())
         drawLayer(g, centre, radius, placeLayer(SpaceMode::PolarRings, it->second, middle, 1.0f), kMiddle, true, true);
 
+    // "独立" heads hug the outer reference ring, clear of the speaker spokes.
+    if (m_corrMode == CorrelationMode::Table) {
+        if (auto it = cfg.layers.find("middle"); it != cfg.layers.end())
+            drawBoundaryCorrelationBars(g, centre, radius,
+                                        placeLayer(SpaceMode::PolarRings, it->second, middle, 1.0f),
+                                        kMiddle, 8.0f, SpaceMode::PolarRings, radius, radius);
+        if (auto it = cfg.layers.find("top"); it != cfg.layers.end())
+            drawBoundaryCorrelationBars(g, centre, radius,
+                                        placeLayer(SpaceMode::PolarRings, it->second, top, 1.0f),
+                                        kTop, 26.0f, SpaceMode::PolarRings, radius, radius);
+    }
+
     g.setColour(kGrid);
     g.fillEllipse(centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
 }
@@ -850,6 +854,23 @@ void PluginEditor::drawPolygonRoom(juce::Graphics& g, juce::Rectangle<int> bound
             g.drawDashedLine(juce::Line<float>(a, b), dashes, 2, 0.8f);
         }
 
+        // The room is closed by the L-R line, with the roof riding above it as
+        // a ridge. Drawing that ceiling makes the fixed boundary complete, so
+        // the front correlation head has a wall to sit against.
+        const auto reference = placeLayer(SpaceMode::PolygonRoom, *middleLayer, SpatialData2D{}, 1.0f);
+        juce::Point<float> pl, pr;
+        bool haveL = false, haveR = false;
+        const size_t rn = juce::jmin(reference.perimeter.size(), reference.nominal.size());
+        for (size_t i = 0; i < rn; ++i) {
+            const auto& id = reference.perimeter[i].id;
+            if (id == "L") { pl = toScreen(reference.nominal[i], centre, radius); haveL = true; }
+            else if (id == "R") { pr = toScreen(reference.nominal[i], centre, radius); haveR = true; }
+        }
+        if (haveL && haveR && pl.getDistanceFrom(pr) > 1.0f) {
+            g.setColour(kGrid.withAlpha(0.85f));
+            g.drawDashedLine(juce::Line<float>(pl, pr), dashes, 2, 0.8f);
+        }
+
         g.setColour(kTextDim);
         g.setFont(juce::FontOptions(9.5f));
         const juce::String label = juce::String(sides) + utf8(" 边 + 屋顶   (") + cfg.format + ")";
@@ -870,6 +891,18 @@ void PluginEditor::drawPolygonRoom(juce::Graphics& g, juce::Rectangle<int> bound
 
     g.setColour(kGrid);
     g.fillEllipse(centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
+
+    // "独立" heads sit on the dashed reference polygon at each pair's bearing.
+    if (m_corrMode == CorrelationMode::Table) {
+        if (middleLayer != nullptr)
+            drawBoundaryCorrelationBars(g, centre, radius,
+                                        placeLayer(SpaceMode::PolygonRoom, *middleLayer, middle, 1.0f),
+                                        kMiddle, 0.0f, SpaceMode::PolygonRoom, radius, radius);
+        if (topLayer != nullptr)
+            drawBoundaryCorrelationBars(g, centre, radius,
+                                        placeLayer(SpaceMode::PolygonRoom, *topLayer, top, 1.0f),
+                                        kTop, 18.0f, SpaceMode::PolygonRoom, radius, radius);
+    }
 }
 
 } // namespace ssa

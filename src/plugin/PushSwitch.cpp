@@ -14,8 +14,19 @@ const juce::Colour kCaption(0xFF7D8797);
 const juce::Colour kLedOn(0xFFFF4433);
 const juce::Colour kLedOff(0xFF3A1714);
 
-constexpr float kPad = 2.0f;
-constexpr float kGap = 4.0f;
+constexpr float kPad = 3.0f;
+constexpr float kGap = 5.0f;
+
+// Type is deliberately large: this panel is meant to read like silkscreen on a
+// piece of hardware, not like a dialog.
+constexpr float kCaptionFont = 13.0f;
+constexpr float kLabelFont = 15.0f;
+
+constexpr float kCaptionH = 22.0f;
+constexpr float kCaptionTop = 2.0f;
+constexpr float kLedTop = kCaptionTop + kCaptionH + 2.0f;
+constexpr float kLedH = 13.0f;
+constexpr float kButtonTop = kLedTop + kLedH + 4.0f;
 
 } // namespace
 
@@ -44,24 +55,24 @@ juce::Rectangle<float> PushSwitch::captionArea() const
     // TextLayout clips glyphs to the rectangle it is given, so this has to be
     // taller than the cap height or the top of the CJK glyphs gets shaved off.
     auto r = getLocalBounds().toFloat();
-    r.removeFromTop(2.0f);
-    return r.removeFromTop(14.0f);
+    r.removeFromTop(kCaptionTop);
+    return r.removeFromTop(kCaptionH);
 }
 
 juce::Rectangle<float> PushSwitch::ledStripArea() const
 {
     auto r = getLocalBounds().toFloat();
-    r.removeFromTop(17.0f);
-    return r.removeFromTop(9.0f).reduced(kPad, 0.0f);
+    r.removeFromTop(kLedTop);
+    return r.removeFromTop(kLedH).reduced(kPad, 0.0f);
 }
 
 juce::Rectangle<float> PushSwitch::buttonArea(int index) const
 {
     const int n = juce::jmax(1, m_labels.size());
     auto r = getLocalBounds().toFloat();
-    r.removeFromTop(28.0f);   // caption + LED strip
+    r.removeFromTop(kButtonTop);   // caption + LED strip
     r = r.reduced(kPad, 0.0f);
-    r.removeFromBottom(3.0f);
+    r.removeFromBottom(4.0f);
 
     const float w = (r.getWidth() - kGap * static_cast<float>(n - 1)) / static_cast<float>(n);
     return juce::Rectangle<float>(r.getX() + static_cast<float>(index) * (w + kGap), r.getY(), w, r.getHeight());
@@ -74,7 +85,7 @@ void PushSwitch::paint(juce::Graphics& g)
     // Engraved group caption.
     auto cap = captionArea();
     g.setColour(kCaption);
-    g.setFont(juce::FontOptions(8.2f, juce::Font::bold));
+    g.setFont(juce::FontOptions(kCaptionFont, juce::Font::bold));
     g.drawText(m_caption, cap, juce::Justification::centredLeft, false);
 
     // Recessed LED strip.
@@ -93,16 +104,16 @@ void PushSwitch::paint(juce::Graphics& g)
         if (on) {
             // Glow halo, then the hot core.
             g.setColour(kLedOn.withAlpha(0.22f));
-            g.fillEllipse(c.x - 5.5f, c.y - 5.5f, 11.0f, 11.0f);
+            g.fillEllipse(c.x - 7.0f, c.y - 7.0f, 14.0f, 14.0f);
             g.setColour(kLedOn);
-            g.fillEllipse(c.x - 2.8f, c.y - 2.8f, 5.6f, 5.6f);
+            g.fillEllipse(c.x - 3.4f, c.y - 3.4f, 6.8f, 6.8f);
             g.setColour(juce::Colours::white.withAlpha(0.85f));
-            g.fillEllipse(c.x - 1.2f, c.y - 1.8f, 1.8f, 1.8f);
+            g.fillEllipse(c.x - 1.4f, c.y - 2.2f, 2.2f, 2.2f);
         } else {
             g.setColour(kLedOff);
-            g.fillEllipse(c.x - 2.6f, c.y - 2.6f, 5.2f, 5.2f);
+            g.fillEllipse(c.x - 3.2f, c.y - 3.2f, 6.4f, 6.4f);
             g.setColour(juce::Colours::black.withAlpha(0.5f));
-            g.drawEllipse(c.x - 2.6f, c.y - 2.6f, 5.2f, 5.2f, 0.6f);
+            g.drawEllipse(c.x - 3.2f, c.y - 3.2f, 6.4f, 6.4f, 0.6f);
         }
     }
 
@@ -135,8 +146,8 @@ void PushSwitch::paint(juce::Graphics& g)
 
         // Printed label.
         g.setColour(on ? kInk : kInkDim);
-        g.setFont(juce::FontOptions(9.2f, juce::Font::bold));
-        g.drawText(m_labels[i], b.reduced(1.0f, 0.0f), juce::Justification::centred, false);
+        g.setFont(juce::FontOptions(kLabelFont, juce::Font::bold));
+        g.drawText(m_labels[i], b.reduced(2.0f, 0.0f), juce::Justification::centred, false);
     }
 }
 

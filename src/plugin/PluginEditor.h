@@ -79,17 +79,15 @@ private:
     void cycleCalibration();
     void syncCalButton();
 
-    void drawCorrelationBars(juce::Graphics&, juce::Point<float> centre, float scale,
-                             const LayerPlacement&, juce::Colour layerColour, float inwardOffset);
-    // Shares the bar drawing between the chord-anchored and wall-anchored
-    // presentations.
     void drawCorrelationBar(juce::Graphics&, juce::Point<float> anchor, juce::Point<float> along,
                             juce::Point<float> inward, float corr, juce::Colour layerColour,
                             float reach);
-    // Square room only: bars hug the fixed inner walls instead of the moving
-    // chord between the two speakers.
-    void drawWallCorrelationBars(juce::Graphics&, juce::Point<float> centre, float wallHalf,
-                                 const LayerPlacement&, juce::Colour layerColour, float inset);
+    // "独立" correlation heads: every space mode pins the heads to its own fixed
+    // boundary (square walls, polar ring, polygon outline) instead of letting
+    // them ride on the moving speaker polygon.
+    void drawBoundaryCorrelationBars(juce::Graphics&, juce::Point<float> centre, float scale,
+                                     const LayerPlacement&, juce::Colour layerColour, float inset,
+                                     SpaceMode mode, float squareWallHalf, float polarRadius);
 
     void drawHeader(juce::Graphics&, juce::Rectangle<int> bounds);
     void drawReadouts(juce::Graphics&, juce::Rectangle<int> bounds);

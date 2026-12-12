@@ -63,7 +63,7 @@
 | `ssa_dsp` 静态库（Core/ Router / Loudness / SSA / Meter / View） | ✅ 编译通过，仅剩 6 条"未引用参数 blockSize"警告 |
 | `ImmersiveSSA_VST3`（Debug） | ✅ 编译通过并安装到 `C:\Program Files\Common Files\VST3\ImmersiveSSA.vst3` |
 | `ImmersiveSSA_Standalone`（Debug） | ✅ 编译通过，启动后常驻不崩溃 |
-| 界面视觉验收 | 部分完成：2026-12-11 已用窗口截图确认方角房的墙面、双子水印、`0 dBFS` / `−18 dBFS` 标注、右上页签与校准按钮布局；**有信号时的三形态、三相关性模式、7.1.4 上层叠加仍需人工在 Reaper 里确认** |
+| 界面视觉验收 | 部分完成：2026-12-12 已用窗口截图确认按键面板（居中于房间正上方、放大字印）、方角房双水印、三种空间形态下的"独立"相关性表头（分别贴内墙 / 参考圆 / 参考多边形，纵向表头 +1 上 −1 下）；**有信号时的三形态、三相关性模式、7.1.4 上层叠加仍需人工在 Reaper 里确认** |
 
 ---
 
