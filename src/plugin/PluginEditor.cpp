@@ -20,10 +20,14 @@ const juce::Colour kPlateLo(0xFF1B1E26);
 
 // Header control strip geometry, shared by resized() and drawHeader().
 constexpr int kHeaderHeight = 108;
-constexpr int kSwitchHeight = 86;
+constexpr int kSwitchHeight = 80;
 constexpr int kSwitchGap = 12;
 constexpr int kPlateInset = 10;
 constexpr int kLedHeight = 50;
+// PushSwitch's own inner metrics, needed here so all eight caps come out the
+// same width: 3 px side padding and 5 px between caps inside a bank.
+constexpr int kCapPad = 3;
+constexpr int kCapGap = 5;
 
 // Visualisation area: everything under the header, inside the canvas card, with
 // the LED readout window taken off the foot. The square room (and therefore the
@@ -54,8 +58,10 @@ struct ControlStrip
     juce::Rectangle<int> space, corr, cal;
 };
 
-// Width reserved inside the plate for the ISA lockup.
-constexpr int kLogoWidth = 96;
+// Width reserved inside the plate for the ISA lockup. The product name is set
+// one word per line, which keeps the mark narrow and leaves the rest to the
+// buttons.
+constexpr int kLogoWidth = 66;
 
 ControlStrip controlStripFor(juce::Rectangle<int> editorBounds)
 {
@@ -76,16 +82,27 @@ ControlStrip controlStripFor(juce::Rectangle<int> editorBounds)
     s.logo = strip.removeFromLeft(kLogoWidth).toFloat();
     strip.removeFromLeft(kSwitchGap);
 
-    const int usable = strip.getWidth() - kSwitchGap * 2;
-    const int spaceW = juce::roundToInt(static_cast<float>(usable) * 0.35f);
+    // One cap width for all eight keys: a square cap is the height the button
+    // row ends up with, so everything on the right reads as an even grid.
+    const int capH = kSwitchHeight - 43 - 4;
+    const int innerGaps = kCapGap * 6;          // 2 per bank
+    const int pads = kCapPad * 6;               // 2 sides per bank
+    int capW = (strip.getWidth() - innerGaps - pads - kSwitchGap * 2) / 8;
+    capW = juce::jlimit(24, capH, capW);
+
+    const int spaceW = 3 * capW + kCapGap * 2 + kCapPad * 2;
     const int corrW = spaceW;
-    const int calW = usable - spaceW - corrW;
+    const int calW = 2 * capW + kCapGap + kCapPad * 2;
+
+    // Whatever rounding is left over becomes extra air between the banks, so
+    // the caps themselves stay identical.
+    const int gapEach = (strip.getWidth() - spaceW - corrW - calW) / 2;
 
     s.space = strip.removeFromLeft(spaceW);
-    strip.removeFromLeft(kSwitchGap);
+    strip.removeFromLeft(gapEach);
     s.corr = strip.removeFromLeft(corrW);
-    strip.removeFromLeft(kSwitchGap);
-    s.cal = strip.removeFromLeft(calW);
+    strip.removeFromLeft(gapEach);
+    s.cal = strip.removeFromLeft(juce::jmin(calW, strip.getWidth()));
     return s;
 }
 
@@ -310,28 +327,30 @@ void PluginEditor::drawHeader(juce::Graphics& g, juce::Rectangle<int> bounds)
         g.drawLine(x + 1.0f, plate.getY() + 8.0f, x + 1.0f, plate.getBottom() - 8.0f, 1.0f);
     }
 
-    // ISA lockup, tucked into the plate's top-left corner: mark, product name,
-    // then the current format underneath.
+    // ISA lockup, tucked into the plate's top-left corner: a wide-tracked mark,
+    // a short accent rule, then the product name one word per line.
     {
-        auto logo = strip.logo.withTrimmedTop(9.0f);
-        auto markRow = logo.removeFromTop(27.0f);
+        auto logo = strip.logo.withTrimmedTop(7.0f);
+        auto markRow = logo.removeFromTop(31.0f);
+
+        juce::Font mark(juce::FontOptions(27.0f, juce::Font::bold));
+        mark.setExtraKerningFactor(0.13f);
         g.setColour(kText);
-        g.setFont(juce::FontOptions(22.0f, juce::Font::bold));
+        g.setFont(mark);
         g.drawText("ISA", markRow, juce::Justification::bottomLeft, false);
 
-        auto subRow = logo.removeFromTop(12.0f);
-        g.setColour(kTextDim);
-        g.setFont(juce::FontOptions(8.0f));
-        // Fitted, so the long product name always stays on one line.
-        g.drawFittedText(utf8("Immersive Surround Analyser"), subRow.toNearestInt(),
-                         juce::Justification::topLeft, 1, 0.75f);
+        logo.removeFromTop(4.0f);
+        auto rule = logo.removeFromTop(2.0f);
+        rule.setWidth(juce::jmin(rule.getWidth(), 40.0f));
+        g.setColour(kMiddle.withAlpha(0.9f));
+        g.fillRect(rule);
 
-        auto fmtRow = logo.removeFromTop(11.0f);
-        const auto& cfg = m_configSnap;
-        juce::String info = juce::String(cfg.format) + "  ·  " + juce::String(cfg.channelWeighting);
-        g.setColour(kTextDim.withAlpha(0.65f));
-        g.setFont(juce::FontOptions(7.4f));
-        g.drawFittedText(info, fmtRow.toNearestInt(), juce::Justification::topLeft, 1, 0.7f);
+        logo.removeFromTop(5.0f);
+        g.setColour(kTextDim);
+        g.setFont(juce::FontOptions(7.6f));
+        const char* words[3] = { "Immersive", "Surround", "Analyser" };
+        for (auto* w : words)
+            g.drawText(w, logo.removeFromTop(10.0f), juce::Justification::topLeft, false);
     }
 }
 
