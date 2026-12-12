@@ -292,8 +292,10 @@ $$
 |---|---|---|---|
 | Standalone (.app) | 可以，需签名 + 公证才能免"右键打开" | 不适用 | Apple Developer 账号 99 USD/年 |
 | VST3 | 可以（Reaper / Cubase / Nuendo / Studio One / Live / DaVinci 等） | **不能**，Pro Tools 不加载 VST3 | 最低，只要在 Mac 上编一次 universal binary |
-| AU (Audio Unit) | 可以（Logic / Live / Studio One / Reaper） | **不能** | 低，JUCE 加 `AU` 到 FORMATS 即可 |
+| AU (Audio Unit) | 可以（Logic / Live / Studio One / Reaper） | **不能** | 低，已进 `FORMATS`，`./scripts/build-macos.sh` 一键出包 |
 | AAX Native | 可以 | **可以**，这是唯一入口 | 需 Avid 开发者账号 + AAX SDK + PACE 签名（iLok） |
+
+> 现状：VST3 / AU / Standalone 的 macOS 构建配置已完成（通用二元、11.0+、字体按平台切换），构建与 `auval` 步骤见 `docs/ISA_macOS_Build_Guide.md`；尚未在真机 Mac 上验证。
 
 ### 要走 AAX 的现实路径
 

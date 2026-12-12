@@ -1,8 +1,8 @@
 # Immersive SSA 验证与验收
 
-> **版本**: v1.2  
+> **版本**: v1.3  
 > **日期**: 2026-12-12  
-> **说明**: 本文档 v1.0 是"计划怎么验"，v1.1 改为"已经验了什么、还差什么"。v1.2 补入说明书与四组读数的口径核对。未完成项明确标 ⬜，不写成已完成。
+> **说明**: 本文档 v1.0 是"计划怎么验"，v1.1 改为"已经验了什么、还差什么"。v1.2 补入说明书与四组读数的口径核对；v1.3 补入 macOS（VST3/AU）构建配置状态。未完成项明确标 ⬜，不写成已完成。
 
 ---
 
@@ -64,6 +64,7 @@
 | `ImmersiveSSA_VST3`（Debug） | ✅ 编译通过并安装到 `C:\Program Files\Common Files\VST3\ImmersiveSSA.vst3` |
 | `ImmersiveSSA_Standalone`（Debug） | ✅ 编译通过，启动后常驻不崩溃 |
 | 内置说明书（`HelpPanel`） | ✅ 面板 ISA 标识下方的"?"按钮可打开全窗滚动说明书，Esc / × / 点遮罩关闭；中文正常、可滚动（截图 `docs/shots/2026-12-12-manual.png`） |
+| macOS 构建配置（VST3 / AU / Standalone） | 🔶 配置就绪、**未在真机验证**：`FORMATS VST3 AU Standalone`、通用二元（arm64+x86_64）、部署目标 11.0、字体按平台切换（`UiFonts.h`：PingFang SC / Menlo）、`scripts/build-macos.sh`、CI `macos-build`。Windows 侧回归构建 + 171 断言全绿 |
 | 界面视觉验收 | 部分完成：2026-12-12 已用窗口截图确认按键面板（六个档位为刻线图形、面板宽度=方角房跨度且居中于房间）、方角房双水印、三种空间形态下的"独立"相关性表头（分别贴内墙 / 参考圆 / 参考多边形，纵向表头 +1 上 −1 下）、"?"按钮位置；**有信号时的三形态、三相关性模式、7.1.4 上层叠加仍需人工在 Reaper 里确认** |
 
 ---
@@ -82,6 +83,8 @@
 ---
 
 ## 四、未完成项（按优先级）
+
+0. **macOS 真机验证**：在 Mac 上跑 `./scripts/build-macos.sh`，确认编译无新警告/错误、`lipo -archs` 出双架构、`auval -v aufx Ssax Imsm` 通过、Reaper/Logic 能加载并正确识别 7.1.4。这是 AU 线的第一个待办。
 
 1. **EBU Tech 3341 响度矢量**：Integrated 误差应 ≤ ±0.1 LU；`seq-3341-*.wav` 全组通过；`seq-3342-*.wav` 验 Momentary 门限行为。当前 LoudnessEngine 未接 UI，也未跑矢量，属最大空白。
 2. **TruePeak 过采样精度**：现在用 3 次插值近似 4× 过采样，需与 `seq-3341-6.wav` 比，误差目标 ≤ ±0.1 dB；若不过，改真 4× 多相插值。

@@ -2,7 +2,7 @@
 
 参考 RTW Surround/Immersive Sound Analyzer 的**沉浸声空间分析插件**：把多声道（5.1 / 7.1 / 5.1.4 / 7.1.4）音频实时映射成一张俯视声场图，一眼看出声像重心、幻像声源、声道电平分布与相位关系。
 
-- 目标宿主格式：VST3 / Standalone（macOS AU 待接入）
+- 目标宿主格式：VST3 / AU / Standalone（AAX 待接入，见说明书第 10 节）
 - 核心算法与 GUI 完全解耦，`ssa_dsp` 是零外部依赖的纯 C++17 静态库
 - 3D 球面显示**不在本仓库实现**，后续直接复用 Luminous 的成果
 
@@ -19,7 +19,7 @@
 | `plugin` JUCE VST3 + Standalone | ✅ 可编译、可加载（含内置说明书） |
 | APVTS 参数 / 状态持久化 | ⬜ TODO |
 | EBU Tech 3341 测试矢量验收 | ⬜ TODO |
-| macOS AU | ⬜ TODO（CMake 加一个格式即可，未做） |
+| macOS AU | ✅ 构建配置就绪（`FORMATS VST3 AU`，通用二元），未在真机验证 |
 | macOS AAX（Pro Tools 唯一入口） | ⬜ TODO（需 Avid 开发者账号 + AAX SDK + PACE 签名） |
 
 单元测试：`ssa_tests` 共 171 项断言全绿（core / router / loudness / ssa / meter / layout）。
@@ -72,11 +72,14 @@ $cm = "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonE
 & $cm --build src/build --target ImmersiveSSA_Standalone --config Debug
 ```
 
+macOS（VST3 + AU + Standalone，arm64 + x86_64 通用包）：见 [`docs/ISA_macOS_Build_Guide.md`](./docs/ISA_macOS_Build_Guide.md)，一条命令即 `./scripts/build-macos.sh`；也可用 GitHub Actions 的 `macos-build` 工作流出 unsigned 三件套。
+
 ## 文档
 
 全部在 [`docs/`](./docs/README.md)，入口是 [docs/README.md](./docs/README.md)：
 
 - `ISA_User_Manual_zh.md` — 用户说明书（读数公式、三形态、校准电平、格式评估）
+- `ISA_macOS_Build_Guide.md` — macOS 构建、auval、签名与公证、CI 出包
 - `Immersive_SSA_architecture_Design.md` — 架构与模块清单（现行 v1.1）
 - `Immersive_SSA_GUI_Visual_Strategy_v2.0.md` — 三种空间形态的视觉规范
 - `Immersive_SSA_Verification.md` — 已验/待验清单与验收标准
@@ -89,4 +92,4 @@ $cm = "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonE
 - **P3** 电平表与响度读数上屏（LUFS-I/S/M、TruePeak、8 种表头）
 - **P4** 标准验收：EBU Tech 3341 矢量、与 libebur128 交叉比对
 - **P5** 3D 显示交给 Luminous；本仓库只保留接口
-- **P6** macOS AU / AAX、鸿蒙端
+- **P6** macOS AU / AAX、鸿蒙端（AU 构建配置已完成，待真机验证；AAX 待 PACE）

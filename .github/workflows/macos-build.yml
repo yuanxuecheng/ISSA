@@ -1,0 +1,65 @@
+name: macos-build
+
+# Builds universal (arm64 + x86_64) VST3 / AU / Standalone on a GitHub-hosted
+# macOS runner. Artefacts are unsigned: fine for local testing after clearing
+# the quarantine bit, not for distribution.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'scripts/**'
+      - '.github/workflows/macos-build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cmake + ninja
+        run: brew install cmake ninja
+
+      - name: Clone JUCE 8.0.12
+        run: |
+          if [ ! -f third_party/JUCE/CMakeLists.txt ]; then
+            git clone --depth 1 --branch 8.0.12 https://github.com/juce-framework/JUCE third_party/JUCE
+          fi
+
+      - name: Configure
+        run: |
+          cmake -S src -B src/build-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build
+        run: |
+          cmake --build src/build-ci --target \
+            ssa_tests ImmersiveSSA_VST3 ImmersiveSSA_AU ImmersiveSSA_Standalone
+
+      - name: Unit tests
+        run: src/build-ci/tests/ssa_tests
+
+      - name: AU validation
+        run: |
+          auval -v aufx Ssax Imsm 2>&1 | tee auval.log || echo "auval reported problems (see log)"
+          tail -n 40 auval.log
+
+      - name: Package
+        run: |
+          ART=src/build-ci/plugin/ImmersiveSSA_artefacts/Release
+          mkdir -p dist
+          ditto -c -k --keepParent "$ART/VST3/ImmersiveSSA.vst3" dist/ImmersiveSSA-vst3-macos.zip
+          ditto -c -k --keepParent "$ART/AU/ImmersiveSSA.component" dist/ImmersiveSSA-au-macos.zip
+          ditto -c -k --keepParent "$ART/Standalone/ImmersiveSSA.app" dist/ImmersiveSSA-standalone-macos.zip
+          lipo -archs "$ART/VST3/ImmersiveSSA.vst3/Contents/MacOS/ImmersiveSSA"
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ImmersiveSSA-macos-universal
+          path: dist/*.zip
+          if-no-files-found: error

@@ -1,4 +1,5 @@
 #include "HelpPanel.h"
+#include "UiFonts.h"
 
 namespace ssa {
 namespace {
@@ -122,6 +123,8 @@ ISA 用来"看"多声道节目的声场。它不改变声音，只把 5.1 / 5.1.
   再在包装器内加载本插件的 VST3 / AU。
   移植关键点：Pro Tools 走 AAX 的多声道 stem 布局，不是 VST3 离散 12 路；
   需要按 AAX_eStemFormat 改写总线识别，其余是打包与签名工作。
+  补充：VST3 / AU / Standalone 的 macOS 构建配置已完成（通用二元、11.0+、字体按平台切换），
+  在 Mac 上用 ./scripts/build-macos.sh 一条命令出包，详见 docs/ISA_macOS_Build_Guide.md。
 )TXT";
 
 juce::String utf8 (const char* text) { return juce::String::fromUTF8 (text); }
@@ -177,7 +180,7 @@ HelpPanel::HelpPanel()
     m_body.setScrollbarsShown (true);
     m_body.setPopupMenuEnabled (false);
     m_body.setCaretVisible (false);
-    m_body.setFont (juce::Font (juce::FontOptions ("Microsoft YaHei UI", 13.0f, juce::Font::plain)));
+    m_body.setFont (uiSans (13.0f));
     m_body.setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xFF070A10));
     m_body.setColour (juce::TextEditor::textColourId, juce::Colour (0xFFC6CEDA));
     m_body.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);

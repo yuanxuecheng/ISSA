@@ -17,13 +17,18 @@ message(STATUS "JUCE added successfully")
 
 juce_add_plugin(ImmersiveSSA
     COMPANY_NAME "YOYH"
+    BUNDLE_ID "com.yoyh.immersivessa"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     PLUGIN_MANUFACTURER_CODE Imsm
     PLUGIN_CODE Ssax
-    FORMATS VST3 Standalone
+    # AU is the macOS-native format (Logic / Live / Studio One / Reaper); AAX is
+    # deliberately absent — Pro Tools needs the AAX SDK and PACE signing.
+    FORMATS VST3 AU Standalone
     PRODUCT_NAME "ImmersiveSSA"
+    VERSION 0.9.0
+    AU_MAIN_TYPE kAudioUnitType_Effect
     COPY_PLUGIN_AFTER_BUILD TRUE
 )
 

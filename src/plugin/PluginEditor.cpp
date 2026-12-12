@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "UiFonts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -425,7 +426,7 @@ void PluginEditor::drawLedDisplay(juce::Graphics& g, juce::Rectangle<int> bounds
         g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
         g.drawText(caption, capRow, juce::Justification::centredLeft, false);
 
-        g.setFont(juce::FontOptions("Consolas", 14.0f, juce::Font::bold));
+        g.setFont(uiMono(14.0f, juce::Font::bold));
         // Bloom pass, then the crisp tube core.
         g.setColour(ledBright.withAlpha(0.22f));
         g.drawText(value, field.translated(1, 0), juce::Justification::centredLeft, false);

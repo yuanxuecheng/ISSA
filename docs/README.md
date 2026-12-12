@@ -5,6 +5,7 @@
 | 文档 | 讲什么 | 状态 |
 |------|--------|------|
 | [ISA_User_Manual_zh.md](./ISA_User_Manual_zh.md) | **用户说明书**：四组读数的含义与计算式、三形态/三相关性、校准电平、声道映射、已知限制、macOS/Pro Tools 格式评估 | ✅ 现行 v0.9 |
+| [ISA_macOS_Build_Guide.md](./ISA_macOS_Build_Guide.md) | macOS 构建（VST3/AU/Standalone 通用包）、`auval` 校验、签名与公证、GitHub Actions 出包、可移植性改动清单 | ✅ 现行 v1.0（未在真机验证） |
 | [Immersive_SSA_architecture_Design.md](./Immersive_SSA_architecture_Design.md) | 架构、模块清单、数据结构、总线映射、决策记录 | ✅ 现行 v1.1 |
 | [Immersive_SSA_GUI_Visual_Strategy_v2.0.md](./Immersive_SSA_GUI_Visual_Strategy_v2.0.md) | 三种空间形态的几何/配色/交互规范 | ✅ 现行 v2.0 |
 | [Immersive_SSA_Verification.md](./Immersive_SSA_Verification.md) | 已验 / 待验清单、验收标准、工具链 | ✅ 现行 v1.1 |

@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "UiFonts.h"
 
 #include <utility>
 
@@ -12,10 +13,12 @@ PluginProcessor::PluginProcessor()
 {
     // The analysis labels in the UI are Chinese, so the default sans face has to
     // come from a family that actually carries CJK glyphs; JUCE's built-in
-    // "Default Sans Serif" resolves to a Latin-only face on this Windows install
-    // and the labels came out as mojibake.
+    // "Default Sans Serif" resolves to a Latin-only face on some installs and the
+    // labels came out as mojibake-style placeholder boxes. uiSansName() picks the
+    // native CJK UI face per platform (YaHei on Windows, PingFang on macOS), so a
+    // macOS build does not silently fall back to a face without Chinese.
     juce::LookAndFeel::getDefaultLookAndFeel()
-        .setDefaultSansSerifTypefaceName("Microsoft YaHei UI");
+        .setDefaultSansSerifTypefaceName(uiSansName());
 
     applyBusLayout(juce::AudioChannelSet::create5point1point4());
     rebuildEngines();

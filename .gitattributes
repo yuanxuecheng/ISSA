@@ -1,0 +1,5 @@
+# Shell scripts and CI must keep LF even when authored on Windows: a CRLF shebang
+# line fails on macOS with "bad interpreter".
+*.sh   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
