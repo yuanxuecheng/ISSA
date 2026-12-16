@@ -758,7 +758,7 @@ void PluginEditor::drawLayer(juce::Graphics& g, juce::Point<float> centre, float
 }
 
 // ============================================================================
-// 1. Square room - RTW 5.1.4 style corner layout
+// 1. Square room - corner speaker layout
 // ============================================================================
 void PluginEditor::drawSquareRoom(juce::Graphics& g, juce::Rectangle<int> bounds)
 {

@@ -11,7 +11,7 @@
 | [Immersive_SSA_Verification.md](./Immersive_SSA_Verification.md) | 已验 / 待验清单、验收标准、工具链 | ✅ 现行 v1.1 |
 | [Immersive_SSA_Compile_Environment_Deploy_Guide_v1.0.md](./Immersive_SSA_Compile_Environment_Deploy_Guide_v1.0.md) | 编译环境与构建命令 | ✅ 现行 v1.1（文件名沿用 v1.0） |
 | [meter-dev-log.md](./meter-dev-log.md) | 电平表模块开发日志与复核记录 | ✅ 已完成，留档 |
-| [Immersive_SSA_GUI_Visual_Strategy_v1.0.md](./Immersive_SSA_GUI_Visual_Strategy_v1.0.md) | 旧视觉方案 | ⚠️ 已作废，仅存 RTW 风险分析 |
+| [Immersive_SSA_GUI_Visual_Strategy_v1.0.md](./Immersive_SSA_GUI_Visual_Strategy_v1.0.md) | 旧视觉方案 | ⚠️ 已作废，仅存档 |
 | [Build_environment_depolyment_Guide.md](./Build_environment_depolyment_Guide.md) | 旧的聊天回复粘贴 | ↪️ 仅为指向正式部署指南的索引页 |
 
 ## 三句话现状

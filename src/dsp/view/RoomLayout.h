@@ -10,7 +10,7 @@ namespace ssa {
 
 // Three presentation spaces for the plan-view (2D) SSA display.
 enum class SpaceMode {
-    SquareRoom = 0,  // RTW 5.1.4 style: rectangular room, corner speakers, house outline
+    SquareRoom = 0,  // rectangular room, corner speakers, house outline
     PolarRings = 1,  // circular polar space with faint reference rings
     PolygonRoom = 2  // regular polygon room that follows the channel count
 };

@@ -17,7 +17,7 @@ namespace ssa {
 // space, drawn in different colours: middle layer (bed) in cyan, top layer
 // (height) in amber. Three presentation spaces can be switched between:
 //
-//   1. SquareRoom   - rectangular room, corner speakers, RTW 5.1.4 style house
+//   1. SquareRoom   - rectangular room, corner speakers, house outline
 //   2. PolarRings   - circular polar space with reference rings
 //   3. PolygonRoom  - regular polygon room that follows the channel count
 class PluginEditor : public juce::AudioProcessorEditor,
