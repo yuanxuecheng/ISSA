@@ -293,6 +293,42 @@ void test_square_room_714_is_shortened_sides() {
     }
 }
 
+void test_square_room_712_top_pair() {
+    printf("  [RUN] test_square_room_712_top_pair\n");
+
+    auto cfg = ssa::MultichannelRouter::buildDefaultConfig712();
+    CHECK(cfg.layers.count("middle") == 1);
+    CHECK(cfg.layers.count("top") == 1);
+
+    const auto& top = cfg.layers.at("top");
+    auto data = uniformData(top.channels.size(), 1.0f);
+    // Two overhead channels: they sit on the left/right axis of the square at
+    // full scale, like the side surrounds of the bed.
+    auto placement = ssa::placeLayer(ssa::SpaceMode::SquareRoom, top, data);
+    CHECK(placement.perimeter.size() == 2);
+    auto* tsl = findChannel(placement, "Tsl");
+    auto* tsr = findChannel(placement, "Tsr");
+    CHECK(tsl != nullptr);
+    CHECK(tsr != nullptr);
+    if (tsl != nullptr && tsr != nullptr) {
+        CHECK_NEAR(chebyshevOf(tsl->pos), 1.0f, 0.001f);
+        CHECK_NEAR(chebyshevOf(tsr->pos), 1.0f, 0.001f);
+        CHECK_NEAR(angleOf(tsl->pos), 270.0f, 0.5f);
+        CHECK_NEAR(angleOf(tsr->pos), 90.0f, 0.5f);
+    }
+
+    // The polygon view has no polygon for two points; azimuths stay as configured.
+    auto poly = ssa::placeLayer(ssa::SpaceMode::PolygonRoom, top, data);
+    auto* psl = findChannel(poly, "Tsl");
+    auto* psr = findChannel(poly, "Tsr");
+    CHECK(psl != nullptr);
+    CHECK(psr != nullptr);
+    if (psl != nullptr && psr != nullptr) {
+        CHECK_NEAR(angleOf(psl->pos), 270.0f, 0.5f);
+        CHECK_NEAR(angleOf(psr->pos), 90.0f, 0.5f);
+    }
+}
+
 void run_layout_tests() {
     printf("\n[Room Layout Tests]\n");
     test_polygon_slot_angles();
@@ -304,4 +340,5 @@ void run_layout_tests() {
     test_51_has_no_top_layer();
     test_silence_collapses_outline();
     test_edge_correlation_mapping();
+    test_square_room_712_top_pair();
 }

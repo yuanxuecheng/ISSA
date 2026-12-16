@@ -59,6 +59,10 @@ bool squareRoomAngle(const std::string& id, float& degrees) {
     if (id == "Tfr") { degrees = 45.0f;   return true; }
     if (id == "Trl") { degrees = -135.0f; return true; }
     if (id == "Trr") { degrees = 135.0f;  return true; }
+    // 7.1.2 overhead pair: top-middle speakers sit on the left/right axis,
+    // mirroring the side surrounds of the bed.
+    if (id == "Tsl") { degrees = -90.0f;  return true; }
+    if (id == "Tsr") { degrees = 90.0f;   return true; }
     return false;
 }
 
@@ -150,10 +154,11 @@ LayerPlacement placeLayer(SpaceMode mode, const LayerConfig& layer,
             if (squareRoomAngle(c.ch->id, a))
                 c.angle = wrap360(a);
         }
-    } else if (mode != SpaceMode::PolarRings) {
+    } else if (mode != SpaceMode::PolarRings && ring.size() >= 3) {
         // Snap the perimeter onto a regular polygon so the room shape follows
         // the channel count (5.1 -> square, 7.1 -> hexagon) instead of the raw
-        // ITU azimuths (which would give a trapezoid).
+        // ITU azimuths (which would give a trapezoid). Two-channel layers
+        // (7.1.2 top) have no polygon to snap to, so they keep their azimuths.
         const auto slots = polygonSlotAngles(static_cast<int>(ring.size()));
         for (size_t i = 0; i < nodes.size() && i < slots.size(); ++i)
             nodes[i].angle = slots[i];

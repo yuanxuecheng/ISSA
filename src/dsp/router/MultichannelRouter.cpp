@@ -105,6 +105,47 @@ ChannelConfig MultichannelRouter::buildDefaultConfig714() {
     return cfg;
 }
 
+ChannelConfig MultichannelRouter::buildDefaultConfig712() {
+    ChannelConfig cfg;
+    cfg.schemaVersion = "1.0";
+    cfg.format = "7.1.2";
+    cfg.standard = "ITU-R BS.1770-5";
+    cfg.annex = "Annex 3";
+    cfg.channelWeighting = "BS.2051 System B";
+
+    // Same 7.1 bed as 7.1.4.
+    LayerConfig middle;
+    middle.name = "Middle Layer";
+    middle.channels = {
+        {"L",   "Left",         -30.0f,  0.0f, ""},
+        {"C",   "Center",         0.0f,  0.0f, ""},
+        {"R",   "Right",         30.0f,  0.0f, ""},
+        {"LFE", "LFE",            0.0f,  0.0f, "lfe"},
+        {"Rss", "Right Surround",110.0f,  0.0f, ""},
+        {"Rsr", "Right Rear",    150.0f,  0.0f, ""},
+        {"Lsr", "Left Rear",    -150.0f,  0.0f, ""},
+        {"Lss", "Left Surround",-110.0f,  0.0f, ""},
+    };
+    middle.phantomPairs = {{"L","R"}, {"Lss","Rss"}, {"Lsr","Rsr"}};
+    middle.adjacentPairs = {{"L","R"}, {"R","Rss"}, {"Rss","Rsr"}, {"Rsr","Lsr"}, {"Lsr","Lss"}, {"Lss","L"}};
+    cfg.layers["middle"] = std::move(middle);
+
+    // Two overhead speakers on the 90 degree axis (Dolby 7.1.2 top middle; AU
+    // calls them Ltm/Rtm, VST3 Tsl/Tsr). On the square-room view they take the
+    // same left/right axis as the side surrounds of the bed.
+    LayerConfig top;
+    top.name = "Top Layer";
+    top.channels = {
+        {"Tsl", "Top Side Left",  -90.0f, 45.0f, ""},
+        {"Tsr", "Top Side Right",  90.0f, 45.0f, ""},
+    };
+    top.phantomPairs = {{"Tsl","Tsr"}};
+    top.adjacentPairs = {{"Tsl","Tsr"}};
+    cfg.layers["top"] = std::move(top);
+
+    return cfg;
+}
+
 ChannelConfig MultichannelRouter::buildDefaultConfig514() {
     ChannelConfig cfg;
     cfg.schemaVersion = "1.0";

@@ -7,7 +7,7 @@ namespace {
 const char* kHelpText = R"TXT(ISA · Immersive Surround Analyser        说明书 v0.9
 
 一、它是什么
-ISA 用来"看"多声道节目的声场。它不改变声音，只把 5.1 / 5.1.4 / 7.1 / 7.1.4 总线上的
+ISA 用来"看"多声道节目的声场。它不改变声音，只把 5.1 / 5.1.4 / 7.1 / 7.1.2 / 7.1.4 总线上的
 电平分布、声像重心、幻象源位置和相邻声道相位关系，同时画在一张平面图上。
 默认视图是方角房形式；所有图形都锚在固定参考水印上，点的位置可直接读成 dB。
 不做 K 加权、不做 BS.2051 声道加权、不做时间积分 —— 显示的就是当前这一块。
@@ -79,8 +79,8 @@ ISA 用来"看"多声道节目的声场。它不改变声音，只把 5.1 / 5.1.
          对该层所有有效配对取算术平均（静音对跳过）：
          PSI.position = mean(p)      PSI.width = mean(w)
    配对：5.1 / 5.1.4 中层  L–R、Ls–Rs
-         7.1 / 7.1.4 中层  L–R、Lss–Rss、Lsr–Rsr
-         上层（各配置）    Tfl–Tfr、Trl–Trr
+         7.1 / 7.1.2 / 7.1.4 中层  L–R、Lss–Rss、Lsr–Rsr
+         上层 5.1.4 / 7.1.4  Tfl–Tfr、Trl–Trr；7.1.2  Tsl–Tsr
    读法：position -1.00 全左、0.00 居中、+1.00 全右；
          width 1.00 两声道等电平（最宽），0.00 完全倒向一侧（塌成实声像）。
          不含前后与高度信息；界面当前只显示中层。
@@ -92,15 +92,31 @@ ISA 用来"看"多声道节目的声场。它不改变声音，只把 5.1 / 5.1.
    Rss–Rsr、Rsr–Lsr、Lsr–Lss、Lss–L；上层 Tfl–Tfr、Tfr–Trr、Trr–Trl、Trl–Tfl。
 
 八、声道映射（按声道总数兜底识别，12 路离散总线也能认出 7.1.4）
-  7.1.4  12 路  L R C LFE Lss Rss Lsr Rsr Tfl Tfr Trl Trr
-  5.1.4  10 路  L R C LFE Ls Rs Tfl Tfr Trl Trr
-  7.1     8 路  L R C LFE Lss Rss Lsr Rsr
-  5.1     6 路  L R C LFE Ls Rs
+  标准顺序（VST3 / ITU / 离散总线，如 Reaper 的 12 路轨）
+    7.1.4  12 路  L R C LFE Lss Rss Lsr Rsr Tfl Tfr Trl Trr
+    7.1.2  10 路  L R C LFE Lss Rss Lsr Rsr Tsl Tsr
+    5.1.4  10 路  L R C LFE Ls Rs Tfl Tfr Trl Trr
+    7.1     8 路  L R C LFE Lss Rss Lsr Rsr
+    5.1     6 路  L R C LFE Ls Rs
+  具名布局（VST3 speaker arrangement / AU 的 AudioChannelSet）由 JUCE 封装按
+  AudioChannelSet 枚举序重排，只有 7.1.4 与标准不同：
+    L R C LFE Lss Rss Tfl Tfr Trl Trr Lsr Rsr（顶置排在 Lsr/Rsr 之前）
+  Logic Pro 的 AU 总线（Apple Silicon）用 Logic 自己的 "B" 序（CoreAudio 的
+  kAudioChannelLayoutTag_Logic_Atmos_7_1_4_B 等），再经 JUCE AU 封装重排后：
+    7.1.4  12 路  L R Lsr Rsr Lss Rss Tfl Tfr Trl Trr C LFE
+    7.1.2  10 路  L R Lsr Rsr Lss Rss C LFE Tsl Tsr
+    5.1.4  10 路  L R Ls Rs C LFE Tfl Tfr Trl Trr
+    7.1     8 路  L R Lss Rss Lsr Rsr C LFE
+    5.1     6 路  L R Ls Rs C LFE
+  Logic 的 10 声道 AU 总线是离散 10 路（7.1.2 与 5.1.4 同数），插件按 7.1.2 解析。
+  Logic 分支只在 Apple Silicon 构建 + 宿主是 Logic Pro + 以 AU v2 加载时生效；
+  Intel 切片、VST3、Standalone 走标准顺序。
   中层方位角：L -30°、C 0°、R +30°、Lss -110°、Rss +110°、Lsr -150°、Rsr +150°、
              Ls -110°、Rs +110°；LFE 只画环形标记，不参与方向计算。
-  上层：Tfl -45°、Tfr +45°、Trl -135°、Trr +135°，仰角 45°（二维投影只取方位角）。
+  上层：Tfl -45°、Tfr +45°、Trl -135°、Trr +135°，7.1.2 的 Tsl -90°、Tsr +90°；
+       仰角 45°（二维投影只取方位角）。
   方角房形态的画面角度是固定映射（L -45°、R +45°、Ls/Lsr -135°、Rs/Rsr +135°、
-  Lss -90°、Rss +90°），与 DMI / PSI 用的真实方位角互不影响。
+  Lss -90°、Rss +90°、Tsl -90°、Tsr +90°），与 DMI / PSI 用的真实方位角互不影响。
 
 九、快捷键
   1 / 2 / 3   切换 方角房 / 极坐标 / 多边形

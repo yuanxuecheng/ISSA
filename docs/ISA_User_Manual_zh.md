@@ -7,7 +7,7 @@
 
 ## 1. 这是什么
 
-ISA 是一个"看"多声道节目声场的表头类插件。它不改变声音：内部只做电平平测、相关性与能量重心计算，输出一路与输入等价的音频，全部价值在于把 5.1、5.1.4、7.1、7.1.4 这些多声道总线上的**电平分布、声像重心、幻象源位置、相邻声道相位关系**同时画在一张平面图上。
+ISA 是一个"看"多声道节目声场的表头类插件。它不改变声音：内部只做电平平测、相关性与能量重心计算，输出一路与输入等价的音频，全部价值在于把 5.1、5.1.4、7.1、7.1.2、7.1.4 这些多声道总线上的**电平分布、声像重心、幻象源位置、相邻声道相位关系**同时画在一张平面图上。
 
 设计取向三条：
 
@@ -210,8 +210,9 @@ $$
 | 层 | 配置 | phantomPairs |
 |---|---|---|
 | 中层 | 5.1 / 5.1.4 | L–R, Ls–Rs |
-| 中层 | 7.1 / 7.1.4 | L–R, Lss–Rss, Lsr–Rsr |
-| 上层 | 全部 4 声道配置 | Tfl–Tfr, Trl–Trr |
+| 中层 | 7.1 / 7.1.2 / 7.1.4 | L–R, Lss–Rss, Lsr–Rsr |
+| 上层 | 5.1.4 / 7.1.4 | Tfl–Tfr, Trl–Trr |
+| 上层 | 7.1.2 | Tsl–Tsr |
 
 **读法要点**：
 
@@ -235,19 +236,27 @@ $$
 
 ## 7. 声道映射与方位角
 
-总线顺序按 VST3 / ITU 约定，插件按**声道总数**兜底识别（宿主给"12 路离散"也能正确识别 7.1.4）：
+ISA 内部用声道 id（`L`、`R`、`C`、`LFE`、`Lss`…）识别每个声道，所以必须知道宿主把哪个总线槽位给了哪个声道。多数宿主给的是标准顺序；**Logic Pro 的 AU 多声道总线是例外**：它按自己的 "B" 序递送（CoreAudio 头文件名如 `kAudioChannelLayoutTag_Logic_Atmos_7_1_4_B`、`kAudioChannelLayoutTag_Logic_5_1_B`，顺序为左右、后环绕、侧环绕、中置、LFE、顶置），而 JUCE 的 AU 封装又无法与 Logic 协商布局、只能按固定的 Atmos "A" 表重排一遍。两种顺序插件分别处理：
 
-| 配置 | 声道数 | 总线顺序 |
-|---|---|---|
-| 7.1.4 | 12 | L, R, C, LFE, Lss, Rss, Lsr, Rsr, Tfl, Tfr, Trl, Trr |
-| 5.1.4 | 10 | L, R, C, LFE, Ls, Rs, Tfl, Tfr, Trl, Trr |
-| 7.1 | 8 | L, R, C, LFE, Lss, Rss, Lsr, Rsr |
-| 5.1 | 6 | L, R, C, LFE, Ls, Rs |
+| 格式 | 声道数 | 标准顺序（VST3 / ITU / 离散总线） | Logic Pro AU（Apple Silicon） |
+|---|---|---|---|
+| 7.1.4 | 12 | L, R, C, LFE, Lss, Rss, Lsr, Rsr, Tfl, Tfr, Trl, Trr | L, R, Lsr, Rsr, Lss, Rss, Tfl, Tfr, Trl, Trr, C, LFE |
+| 7.1.2 | 10 | L, R, C, LFE, Lss, Rss, Lsr, Rsr, Tsl, Tsr | L, R, Lsr, Rsr, Lss, Rss, C, LFE, Tsl, Tsr |
+| 5.1.4 | 10 | L, R, C, LFE, Ls, Rs, Tfl, Tfr, Trl, Trr | L, R, Ls, Rs, C, LFE, Tfl, Tfr, Trl, Trr |
+| 7.1 | 8 | L, R, C, LFE, Lss, Rss, Lsr, Rsr | L, R, Lss, Rss, Lsr, Rsr, C, LFE |
+| 5.1 | 6 | L, R, C, LFE, Ls, Rs | L, R, Ls, Rs, C, LFE |
+
+规则细节：
+
+- **离散总线**（Reaper 的 VST3 多声道轨、Logic 切换环绕格式后的 10 声道 AU 总线）：宿主不给布局，插件按声道总数兜底：12 → 7.1.4，10 → 5.1.4（Logic 下按 7.1.2），8 → 7.1，6 → 5.1。Logic 的 7.1.2 与 5.1.4 在 AU 层都是离散 10 通道、无法区分，插件按 7.1.2 解析。
+- **具名布局**（VST3 speaker arrangement、AU 的 `AudioChannelSet`）：JUCE 封装会把宿主的缓冲重排成 `AudioChannelSet::getTypeOfChannel(i)` 的枚举顺序。对 7.1.4 而言 `leftSurroundRear / rightSurroundRear` 的枚举值（20/21）排在顶置声道（13…18）之后，所以具名 7.1.4 总线在 `processBlock` 里是 `L R C LFE Lss Rss Tfl Tfr Trl Trr Lsr Rsr`（顶置在 Lsr/Rsr 之前），而不是上表的标准顺序；其余格式的枚举序与标准顺序一致。
+- Logic 分支只在 **Apple Silicon 构建 + 宿主进程是 Logic Pro + 以 AU v2 格式加载**时生效；Intel 切片与 VST3 / Standalone 一律走标准顺序。
+- 7.1.2 的顶置两只 `Tsl / Tsr`（AU 称 Ltm / Rtm）在方角房里落 ±90° 轴，与中层侧环绕同轴；满刻度落在正方形边中点。
 
 中层方位角：L −30°、C 0°、R +30°、Lss −110°、Rss +110°、Lsr −150°、Rsr +150°、Ls −110°、Rs +110°；LFE 不参与方向计算，只画一个环形标记。
-上层：Tfl −45°、Tfr +45°、Trl −135°、Trr +135°，仰角 45°（二维投影只取方位角）。
+上层：Tfl −45°、Tfr +45°、Trl −135°、Trr +135°，7.1.2 的 Tsl −90°、Tsr +90°；仰角 45°（二维投影只取方位角）。
 
-> 注意：**方角房**形态里，画面角度不取上表，而是固定映射（L→−45°、R→+45°、Ls/Lsr→−135°、Rs/Rsr→135°、Lss→−90°、Rss→90°）。DMI / PSI 计算用的仍是上表的真实方位角，两者互不影响。
+> 注意：**方角房**形态里，画面角度不取上表，而是固定映射（L→−45°、R→+45°、Ls/Lsr→−135°、Rs/Rsr→135°、Lss/Rss→±90°、Tsl/Tsr→±90°、Tfl/Tfr→±45°、Trl/Trr→∓135°）。DMI / PSI 计算用的仍是上表的真实方位角，两者互不影响。
 
 ---
 
@@ -262,7 +271,7 @@ $$
 ### 8.2 在 Reaper 里跑 7.1.4
 
 1. 轨道设为 12 声道，插入 ISA。
-2. 插件按 `L R C LFE Lss Rss Lsr Rsr Tfl Tfr Trl Trr` 顺序取声道。
+2. Reaper 的多声道 VST3 轨是离散总线，插件按声道总数识别为 7.1.4，按 `L R C LFE Lss Rss Lsr Rsr Tfl Tfr Trl Trr` 顺序取声道。
 3. 若显示成 5.1，检查轨道是否真的是 12 声道（Reaper 的离散总线会报"12 channels"，插件已按数量兜底）。
 
 ### 8.3 快捷键

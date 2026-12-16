@@ -34,6 +34,8 @@ public:
     static ChannelConfig buildDefaultConfig714();
     // Convenience: build a default 5.1.4 config
     static ChannelConfig buildDefaultConfig514();
+    // Convenience: build a default 7.1.2 config (7.1 bed + two top side channels)
+    static ChannelConfig buildDefaultConfig712();
     // Convenience: build a default 5.1 config
     static ChannelConfig buildDefaultConfig51();
     // Convenience: build a default 7.1 config

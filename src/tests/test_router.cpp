@@ -1,10 +1,12 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <set>
 #include <cstdio>
 
 #include "router/JsonConfigParser.h"
 #include "router/MultichannelRouter.h"
+#include "router/ChannelOrder.h"
 
 extern int g_testsPassed;
 extern int g_testsFailed;
@@ -95,9 +97,123 @@ static void test_router_514() {
     CHECK(output.at("top").channelData[0][0] == 0.5f);
 }
 
+static std::set<std::string> configChannelIds(const ssa::ChannelConfig& cfg) {
+    std::set<std::string> ids;
+    for (const auto& kv : cfg.layers)
+        for (const auto& ch : kv.second.channels) ids.insert(ch.id);
+    return ids;
+}
+
+// Every bus slot must resolve to a channel the config knows, one slot each.
+static void checkBusIdsMatchConfig(const std::vector<std::string>& ids,
+                                   const ssa::ChannelConfig& cfg) {
+    const auto expected = configChannelIds(cfg);
+    const std::set<std::string> got(ids.begin(), ids.end());
+    CHECK(!ids.empty());
+    CHECK(got.size() == ids.size());        // no duplicated id
+    CHECK(got == expected);                 // same set as the config
+}
+
+static void test_channel_order_714() {
+    printf("  [RUN] test_channel_order_714\n");
+    auto cfg = ssa::MultichannelRouter::buildDefaultConfig714();
+
+    const auto native = ssa::channelIdsForFormat(ssa::SurroundFormat::Layout714, ssa::ChannelOrder::Native);
+    const auto juce   = ssa::channelIdsForFormat(ssa::SurroundFormat::Layout714, ssa::ChannelOrder::JuceCanonical);
+    const auto logic  = ssa::channelIdsForFormat(ssa::SurroundFormat::Layout714, ssa::ChannelOrder::LogicAU);
+    checkBusIdsMatchConfig(native, cfg);
+    checkBusIdsMatchConfig(juce, cfg);
+    checkBusIdsMatchConfig(logic, cfg);
+
+    CHECK(native.size() == 12);
+    CHECK(native[2] == "C");
+    CHECK(native[6] == "Lsr");
+
+    // JUCE's named-layout order: leftSurroundRear/rightSurroundRear are enum
+    // 20/21, so they sort after the height channels 13..18.
+    CHECK(juce.size() == 12);
+    CHECK(juce[2] == "C");
+    CHECK(juce[3] == "LFE");
+    CHECK(juce[4] == "Lss");
+    CHECK(juce[6] == "Tfl");
+    CHECK(juce[9] == "Trr");
+    CHECK(juce[10] == "Lsr");
+    CHECK(juce[11] == "Rsr");
+
+    // Logic AU: B order (L R rears sides ...) after the AU wrapper's Atmos "A"
+    // remap moved C/LFE from slots 6/7 to 10/11.
+    CHECK(logic.size() == 12);
+    CHECK(logic[0] == "L");
+    CHECK(logic[1] == "R");
+    CHECK(logic[2] == "Lsr");
+    CHECK(logic[3] == "Rsr");
+    CHECK(logic[4] == "Lss");
+    CHECK(logic[5] == "Rss");
+    CHECK(logic[6] == "Tfl");
+    CHECK(logic[9] == "Trr");
+    CHECK(logic[10] == "C");
+    CHECK(logic[11] == "LFE");
+}
+
+static void test_channel_order_712() {
+    printf("  [RUN] test_channel_order_712\n");
+    auto cfg = ssa::MultichannelRouter::buildDefaultConfig712();
+    CHECK(cfg.layers.count("middle") == 1);
+    CHECK(cfg.layers.count("top") == 1);
+    CHECK(cfg.layers.at("middle").channels.size() == 8);
+    CHECK(cfg.layers.at("top").channels.size() == 2);
+    CHECK(cfg.layers.at("top").channels[0].id == "Tsl");
+    CHECK(cfg.layers.at("top").channels[1].id == "Tsr");
+
+    const auto native = ssa::channelIdsForFormat(ssa::SurroundFormat::Layout712, ssa::ChannelOrder::Native);
+    const auto juce   = ssa::channelIdsForFormat(ssa::SurroundFormat::Layout712, ssa::ChannelOrder::JuceCanonical);
+    const auto logic  = ssa::channelIdsForFormat(ssa::SurroundFormat::Layout712, ssa::ChannelOrder::LogicAU);
+    checkBusIdsMatchConfig(native, cfg);
+    checkBusIdsMatchConfig(juce, cfg);
+    checkBusIdsMatchConfig(logic, cfg);
+
+    CHECK(native == juce);
+    CHECK(logic.size() == 10);
+    CHECK(logic[2] == "Lsr");
+    CHECK(logic[4] == "Lss");
+    CHECK(logic[6] == "C");
+    CHECK(logic[7] == "LFE");
+    CHECK(logic[8] == "Tsl");
+    CHECK(logic[9] == "Tsr");
+}
+
+static void test_channel_order_other_formats() {
+    printf("  [RUN] test_channel_order_other_formats\n");
+    auto cfg514 = ssa::MultichannelRouter::buildDefaultConfig514();
+    auto cfg71  = ssa::MultichannelRouter::buildDefaultConfig71();
+    auto cfg51  = ssa::MultichannelRouter::buildDefaultConfig51();
+
+    for (auto order : { ssa::ChannelOrder::Native, ssa::ChannelOrder::JuceCanonical, ssa::ChannelOrder::LogicAU }) {
+        checkBusIdsMatchConfig(ssa::channelIdsForFormat(ssa::SurroundFormat::Layout514, order), cfg514);
+        checkBusIdsMatchConfig(ssa::channelIdsForFormat(ssa::SurroundFormat::Layout71,  order), cfg71);
+        checkBusIdsMatchConfig(ssa::channelIdsForFormat(ssa::SurroundFormat::Layout51,  order), cfg51);
+    }
+
+    const auto logic51 = ssa::channelIdsForFormat(ssa::SurroundFormat::Layout51, ssa::ChannelOrder::LogicAU);
+    CHECK(logic51[2] == "Ls");
+    CHECK(logic51[4] == "C");
+    CHECK(logic51[5] == "LFE");
+
+    // Discrete-bus fallback by channel count.
+    CHECK(ssa::formatForChannelCount(12, false) == ssa::SurroundFormat::Layout714);
+    CHECK(ssa::formatForChannelCount(12, true)  == ssa::SurroundFormat::Layout714);
+    CHECK(ssa::formatForChannelCount(10, false) == ssa::SurroundFormat::Layout514);
+    CHECK(ssa::formatForChannelCount(10, true)  == ssa::SurroundFormat::Layout712);
+    CHECK(ssa::formatForChannelCount(8, false)  == ssa::SurroundFormat::Layout71);
+    CHECK(ssa::formatForChannelCount(6, false)  == ssa::SurroundFormat::Layout51);
+}
+
 void run_router_tests() {
     printf("\n[Router Tests]\n");
     test_json_parser_basic();
     test_router_51();
     test_router_514();
+    test_channel_order_714();
+    test_channel_order_712();
+    test_channel_order_other_formats();
 }

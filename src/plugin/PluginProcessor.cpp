@@ -2,9 +2,36 @@
 #include "PluginEditor.h"
 #include "UiFonts.h"
 
+#include "dsp/router/ChannelOrder.h"
+
 #include <utility>
 
 namespace ssa {
+
+namespace {
+
+// Logic Pro does not hand AU v2 plug-ins the CoreAudio "A" channel order of a
+// surround layout: it uses its own "B" order (L R rears sides C LFE tops, see
+// kAudioChannelLayoutTag_Logic_Atmos_7_1_4_B / kAudioChannelLayoutTag_Logic_5_1_B
+// in CoreAudioBaseTypes.h). JUCE's AU wrapper cannot negotiate a named channel
+// layout with Logic (our bus ignores layouts) and remaps with its fixed Atmos
+// "A" table, and the plug-in therefore sees Logic's B order shifted by that
+// table (see ChannelOrder.h for the resulting per-format slot lists).
+//
+// The difference is observed on Apple Silicon builds; the Intel slice keeps the
+// plain JUCE order, so gate on the architecture too.
+bool isLogicAuOnArm()
+{
+   #if JUCE_MAC && JUCE_ARM
+    const juce::PluginHostType host;
+    return host.isLogic()
+        && juce::PluginHostType::getPluginLoadedAs() == juce::AudioProcessor::wrapperType_AudioUnit;
+   #else
+    return false;
+   #endif
+}
+
+} // namespace
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties()
@@ -30,31 +57,52 @@ void PluginProcessor::applyBusLayout(const juce::AudioChannelSet& layout)
 {
     using ACS = juce::AudioChannelSet;
 
-    // The id list follows the bus channel order (ITU / VST3 convention), while
-    // the engines map ids onto the layer configuration themselves. 12- and
-    // 10-channel buses therefore keep their rear and height channels instead of
-    // falling back to "Ch10"/"Ch11".
+    // The engine identifies channels by id (L, R, C, LFE, Lss ...), so the id
+    // list has to match the order in which the host actually fills the buffer
+    // of this bus. That order depends on both the layout and the host:
+    //   * a named layout is remapped by JUCE (VST3 and AU wrappers) into the
+    //     AudioChannelSet::getTypeOfChannel (i) order, which for 7.1.4 puts the
+    //     height channels before Lsr/Rsr;
+    //   * a plain discrete bus (REAPER's multichannel VST3 tracks, and Logic's
+    //     10-channel AU bus after a surround-format change) is passed through
+    //     untouched, so it is indexed by channel count (VST3 / ITU order);
+    //   * Logic Pro on Apple Silicon uses its own surround channel order
+    //     instead of the Atmos "A" order (ChannelOrder.h has the details).
     const juce::SpinLock::ScopedLockType sl (m_snapshotLock);
-    // Match the host layout exactly when it is a named one, otherwise fall back
-    // to the channel count: Reaper hands over a discrete bus for multichannel
-    // VST3 tracks, so the 7.1.4 arrangement arrives as "12 discrete channels"
-    // and never compares equal to create7point1point4().
-    const int channels = layout.size();
 
-    if (layout == ACS::create7point1point4() || channels == 12) {
-        m_channelConfig = MultichannelRouter::buildDefaultConfig714();
-        m_busChannelIds = { "L", "R", "C", "LFE", "Lss", "Rss", "Lsr", "Rsr",
-                            "Tfl", "Tfr", "Trl", "Trr" };
-    } else if (layout == ACS::create5point1point4() || channels == 10) {
-        m_channelConfig = MultichannelRouter::buildDefaultConfig514();
-        m_busChannelIds = { "L", "R", "C", "LFE", "Ls", "Rs", "Tfl", "Tfr", "Trl", "Trr" };
-    } else if (layout == ACS::create7point1() || channels == 8) {
-        m_channelConfig = MultichannelRouter::buildDefaultConfig71();
-        m_busChannelIds = { "L", "R", "C", "LFE", "Lss", "Rss", "Lsr", "Rsr" };
-    } else {
+    const int channels = layout.size();
+    const bool logicAu = isLogicAuOnArm();
+
+    if (channels <= 0) {
         m_channelConfig = MultichannelRouter::buildDefaultConfig51();
-        m_busChannelIds = { "L", "R", "C", "LFE", "Ls", "Rs" };
+        m_busChannelIds = channelIdsForFormat(SurroundFormat::Layout51, ChannelOrder::Native);
+        return;
     }
+
+    const bool discrete = (layout == ACS::discreteChannels(channels));
+
+    SurroundFormat fmt;
+    if (layout == ACS::create7point1point4())      fmt = SurroundFormat::Layout714;
+    else if (layout == ACS::create7point1point2()) fmt = SurroundFormat::Layout712;
+    else if (layout == ACS::create5point1point4()) fmt = SurroundFormat::Layout514;
+    else if (layout == ACS::create7point1())       fmt = SurroundFormat::Layout71;
+    else if (layout == ACS::create5point1())       fmt = SurroundFormat::Layout51;
+    else                                           fmt = formatForChannelCount(channels, logicAu);
+
+    const ChannelOrder order = logicAu ? ChannelOrder::LogicAU
+                                       : (discrete ? ChannelOrder::Native
+                                                   : ChannelOrder::JuceCanonical);
+
+    switch (fmt) {
+        case SurroundFormat::Layout714: m_channelConfig = MultichannelRouter::buildDefaultConfig714(); break;
+        case SurroundFormat::Layout712: m_channelConfig = MultichannelRouter::buildDefaultConfig712(); break;
+        case SurroundFormat::Layout514: m_channelConfig = MultichannelRouter::buildDefaultConfig514(); break;
+        case SurroundFormat::Layout71:  m_channelConfig = MultichannelRouter::buildDefaultConfig71();  break;
+        case SurroundFormat::Layout51:
+        default:                        m_channelConfig = MultichannelRouter::buildDefaultConfig51();  break;
+    }
+
+    m_busChannelIds = channelIdsForFormat(fmt, order);
 }
 
 void PluginProcessor::rebuildEngines()
