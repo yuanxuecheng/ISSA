@@ -61,6 +61,14 @@ jobs:
       - name: AU validation
         run: |
           set -o pipefail
+          # COPY_PLUGIN_AFTER_BUILD puts the AU in ~/Library/Audio/Plug-Ins/Components.
+          # A fresh runner's AudioComponentRegistrar sometimes keeps a stale cache and
+          # auval then reports "didn't find the component"; restart it and let it rescan.
+          ls -ld "$HOME/Library/Audio/Plug-Ins/Components/ImmersiveSSA.component" || true
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 3
+          auval -a > registered.txt 2>&1 || true
+          grep -i -A1 "ImmersiveSSA\|Ssax" registered.txt || true
           auval -v aufx Ssax Imsm 2>&1 | tee auval.log
           # auval prints a final verdict line; treat anything else as a failure
           # so the job cannot report green while the AU is rejected by Logic.
